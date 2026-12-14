@@ -190,6 +190,17 @@ async function startTrainingSession() {
         indexCanvas: $('indexMiniCanvas'),
         tooltipEl: $('chartTooltip'),
       });
+      appState.chart.onViewportChange = (vp) => {
+        const slider = $('klineScrollSlider');
+        const label = $('klineRangeLabel');
+        if (slider) {
+          slider.disabled = vp.maxOffset <= 0;
+          slider.value = String(Math.round(vp.scrollRatio * 1000));
+        }
+        if (label) {
+          label.textContent = `${vp.startDate} ~ ${vp.endDate} (${vp.visibleBars}/${vp.totalBars}根)`;
+        }
+      };
     }
     appState.chart.setMode('intraday');
 
@@ -308,7 +319,9 @@ function updateAllViews(pbState) {
   // 3. 视图切换按钮高亮
   $('btnModeIntraday').classList.toggle('active', chart.mode === 'intraday');
   $('btnModeKline').classList.toggle('active', chart.mode === 'kline');
+  if ($('intradaySubControls')) $('intradaySubControls').style.display = chart.mode === 'intraday' ? 'flex' : 'none';
   $('klineSubControls').style.display = chart.mode === 'kline' ? 'flex' : 'none';
+  if ($('klineTimelineBar')) $('klineTimelineBar').style.display = chart.mode === 'kline' ? 'flex' : 'none';
   $('btnCloseIntraday').style.display = chart.mode === 'intraday' ? 'inline-flex' : 'none';
 
   // 4. 播放控件状态
@@ -594,6 +607,14 @@ function bindStaticEvents() {
     updateAllViews(appState.playback.getState());
   });
 
+  document.querySelectorAll('[data-intraday-style]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-intraday-style]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      appState.chart?.setIntradayStyle(btn.dataset.intradayStyle);
+    });
+  });
+
   document.querySelectorAll('[data-period]').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-period]').forEach((b) => b.classList.remove('active'));
@@ -611,6 +632,23 @@ function bindStaticEvents() {
     appState.chart.showMACD = e.target.checked;
     updateAllViews(appState.playback.getState());
   });
+
+  // 多年 K 线时间轴左右滑动与缩放
+  $('klineScrollSlider')?.addEventListener('input', (e) => {
+    appState.chart?.setScrollRatio(Number(e.target.value) / 1000);
+  });
+  $('btnKlinePanLeft')?.addEventListener('click', () => {
+    const step = Math.max(10, Math.round((appState.chart?.visibleCount || 150) * 0.3));
+    appState.chart?.panBy(step);
+  });
+  $('btnKlinePanRight')?.addEventListener('click', () => {
+    const step = Math.max(10, Math.round((appState.chart?.visibleCount || 150) * 0.3));
+    appState.chart?.panBy(-step);
+  });
+  $('btnKlineZoomIn')?.addEventListener('click', () => appState.chart?.zoomIn());
+  $('btnKlineZoomOut')?.addEventListener('click', () => appState.chart?.zoomOut());
+  $('btnKlineFitAll')?.addEventListener('click', () => appState.chart?.fitAllHistory());
+  $('btnKlineLatest')?.addEventListener('click', () => appState.chart?.resetToLatest());
 
   // 按需联网拉取缺失区间的真实 5 分钟 K 线
   $('btnFetchMissing5m').addEventListener('click', async () => {

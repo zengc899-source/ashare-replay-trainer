@@ -69,18 +69,21 @@ export class ChartViewController {
     this.tooltipEl = tooltipEl;
 
     this.mode = 'intraday'; // 'intraday' | 'kline'
+    this.intradayStyle = 'line'; // 'line' (分时折线) | 'candle' (5分钟K线蜡烛)
     this.klinePeriod = '1d'; // '1d' | '1w' | '1M' | '1Y'
     this.showMA = true;
     this.showMACD = true;
 
-    // 历史 K 线缩放与平移状态
-    this.visibleCount = 90;
+    // 历史 K 线缩放与平移状态（默认展示更长时间线：150 根日线，最高可缩放到全量 5 年 1500 根）
+    this.visibleCount = 150;
     this.panOffset = 0; // 距离最右侧的偏移根数（0=贴右）
     this.hoverX = null;
     this.hoverY = null;
     this._isDragging = false;
     this._dragStartX = 0;
     this._dragStartOffset = 0;
+    this._totalBarsCount = 0;
+    this.onViewportChange = null;
 
     this._lastPayload = null;
     this._bindInteractions();
@@ -114,9 +117,43 @@ export class ChartViewController {
       this._isDragging = true;
       this._dragStartX = e.clientX;
       this._dragStartOffset = this.panOffset;
+      c.style.cursor = 'grabbing';
     });
 
     window.addEventListener('mouseup', () => {
+      if (this._isDragging) {
+        this._isDragging = false;
+        c.style.cursor = this.mode === 'kline' ? 'grab' : 'crosshair';
+      }
+    });
+
+    // 移动端/触控板左右滑动支持
+    c.addEventListener(
+      'touchstart',
+      (e) => {
+        if (this.mode !== 'kline' || e.touches.length !== 1) return;
+        this._isDragging = true;
+        this._dragStartX = e.touches[0].clientX;
+        this._dragStartOffset = this.panOffset;
+      },
+      { passive: true }
+    );
+
+    c.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!this._isDragging || this.mode !== 'kline' || e.touches.length !== 1) return;
+        e.preventDefault();
+        const rect = c.getBoundingClientRect();
+        const dx = e.touches[0].clientX - this._dragStartX;
+        const barsDelta = Math.round(dx / Math.max(3, (rect.width - 90) / this.visibleCount));
+        this.panOffset = Math.max(0, this._dragStartOffset + barsDelta);
+        if (this._lastPayload) this.render(this._lastPayload);
+      },
+      { passive: false }
+    );
+
+    c.addEventListener('touchend', () => {
       this._isDragging = false;
     });
 
@@ -126,7 +163,7 @@ export class ChartViewController {
         if (this.mode !== 'kline') return;
         e.preventDefault();
         const factor = e.deltaY > 0 ? 1.18 : 0.85;
-        this.visibleCount = Math.max(20, Math.min(400, Math.round(this.visibleCount * factor)));
+        this.visibleCount = Math.max(20, Math.min(1500, Math.round(this.visibleCount * factor)));
         if (this._lastPayload) this.render(this._lastPayload);
       },
       { passive: false }
@@ -135,9 +172,15 @@ export class ChartViewController {
 
   setMode(mode) {
     this.mode = mode;
+    this.mainCanvas.style.cursor = mode === 'kline' ? 'grab' : 'crosshair';
     if (mode === 'kline') {
       this.panOffset = 0;
     }
+    if (this._lastPayload) this.render(this._lastPayload);
+  }
+
+  setIntradayStyle(style) {
+    this.intradayStyle = style === 'candle' ? 'candle' : 'line';
     if (this._lastPayload) this.render(this._lastPayload);
   }
 
@@ -145,9 +188,47 @@ export class ChartViewController {
     this.klinePeriod = period;
     this.panOffset = 0;
     if (period === '1Y') this.visibleCount = 30;
-    else if (period === '1M') this.visibleCount = 60;
-    else if (period === '1w') this.visibleCount = 80;
-    else this.visibleCount = 90;
+    else if (period === '1M') this.visibleCount = 72;
+    else if (period === '1w') this.visibleCount = 120;
+    else this.visibleCount = 150;
+    if (this._lastPayload) this.render(this._lastPayload);
+  }
+
+  zoomIn() {
+    this.visibleCount = Math.max(20, Math.round(this.visibleCount * 0.72));
+    if (this._lastPayload) this.render(this._lastPayload);
+  }
+
+  zoomOut() {
+    this.visibleCount = Math.min(1500, Math.round(this.visibleCount * 1.4));
+    if (this._lastPayload) this.render(this._lastPayload);
+  }
+
+  fitAllHistory() {
+    this.visibleCount = Math.max(30, Math.min(1500, this._totalBarsCount || 1500));
+    this.panOffset = 0;
+    if (this._lastPayload) this.render(this._lastPayload);
+  }
+
+  resetToLatest() {
+    this.panOffset = 0;
+    if (this._lastPayload) this.render(this._lastPayload);
+  }
+
+  panBy(deltaBars) {
+    const maxOffset = Math.max(0, this._totalBarsCount - Math.min(this.visibleCount, this._totalBarsCount));
+    this.panOffset = Math.max(0, Math.min(maxOffset, this.panOffset + deltaBars));
+    if (this._lastPayload) this.render(this._lastPayload);
+  }
+
+  /**
+   * 滚动条设置位置：ratio=0 表示最左侧（最早历史），ratio=1 表示最右侧（最新当前时间）。
+   */
+  setScrollRatio(ratio) {
+    const count = Math.min(this.visibleCount, this._totalBarsCount);
+    const maxOffset = Math.max(0, this._totalBarsCount - count);
+    const clamped = Math.max(0, Math.min(1, Number(ratio)));
+    this.panOffset = Math.round((1 - clamped) * maxOffset);
     if (this._lastPayload) this.render(this._lastPayload);
   }
 
@@ -314,12 +395,13 @@ export class ChartViewController {
       ctx.restore();
     }
 
-    // 真实 5 分钟 K 线蜡烛 + 成交量 + 均价线 (VWAP)
+    // 真实 5 分钟数据：支持「分时折线（默认）」或「5 分钟 K 线蜡烛」+ 成交量 + 均价线 (VWAP)
     const barW = Math.max(3, Math.min(12, (plotW / totalSlots) * 0.68));
     const volTop = padT + priceH + 14;
     let cumAmt = 0;
     let cumVol = 0;
     const vwapPts = [];
+    const pricePts = [];
 
     for (let i = 0; i < bars.length; i++) {
       const b = bars[i];
@@ -327,25 +409,30 @@ export class ChartViewController {
       const isUp = b.close >= b.open;
       const color = b.close > b.open ? COLORS.up : b.close < b.open ? COLORS.down : COLORS.flat;
 
-      // 影线
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x, yOfPrice(b.high));
-      ctx.lineTo(x, yOfPrice(b.low));
-      ctx.stroke();
+      pricePts.push({ x, y: yOfPrice(b.close) });
 
-      // 实体
-      const yO = yOfPrice(b.open);
-      const yC = yOfPrice(b.close);
-      const top = Math.min(yO, yC);
-      const bodyH = Math.max(1.5, Math.abs(yC - yO));
-      ctx.fillStyle = color;
-      ctx.fillRect(x - barW / 2, top, barW, bodyH);
+      if (this.intradayStyle === 'candle') {
+        // 影线
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, yOfPrice(b.high));
+        ctx.lineTo(x, yOfPrice(b.low));
+        ctx.stroke();
+
+        // 实体
+        const yO = yOfPrice(b.open);
+        const yC = yOfPrice(b.close);
+        const top = Math.min(yO, yC);
+        const bodyH = Math.max(1.5, Math.abs(yC - yO));
+        ctx.fillStyle = color;
+        ctx.fillRect(x - barW / 2, top, barW, bodyH);
+      }
 
       // 成交量柱
       const vh = (b.volume / maxVol) * volH;
-      ctx.fillStyle = isUp ? 'rgba(239, 68, 68, 0.55)' : 'rgba(34, 197, 94, 0.55)';
+      const volUp = i === 0 ? (prevClose ? b.close >= prevClose : isUp) : b.close >= bars[i - 1].close;
+      ctx.fillStyle = volUp ? 'rgba(239, 68, 68, 0.55)' : 'rgba(34, 197, 94, 0.55)';
       ctx.fillRect(x - barW / 2, volTop + volH - vh, barW, vh);
 
       // 累计均价线
@@ -353,6 +440,40 @@ export class ChartViewController {
       cumAmt += b.amount > 0 ? b.amount : avgP * (b.volume || 1);
       cumVol += b.volume || 1;
       vwapPts.push({ x, y: yOfPrice(cumAmt / cumVol) });
+    }
+
+    // 分时折线模式：绘制价格折线 + 柔和面积渐变填充
+    if (this.intradayStyle === 'line' && pricePts.length > 0) {
+      if (pricePts.length > 1) {
+        const grad = ctx.createLinearGradient(0, padT, 0, padT + priceH);
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0.01)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(pricePts[0].x, padT + priceH);
+        for (let i = 0; i < pricePts.length; i++) {
+          ctx.lineTo(pricePts[i].x, pricePts[i].y);
+        }
+        ctx.lineTo(pricePts[pricePts.length - 1].x, padT + priceH);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pricePts[0].x, pricePts[0].y);
+      for (let i = 1; i < pricePts.length; i++) {
+        ctx.lineTo(pricePts[i].x, pricePts[i].y);
+      }
+      ctx.stroke();
+
+      // 最新价端点高亮
+      const lastPt = pricePts[pricePts.length - 1];
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(lastPt.x, lastPt.y, 3.5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // 绘制均价线
@@ -456,12 +577,25 @@ export class ChartViewController {
     const macdData = this.showMACD ? computeMACD(allBars) : null;
 
     // 窗口切片
+    this._totalBarsCount = allBars.length;
     const count = Math.min(this.visibleCount, allBars.length);
     const maxOffset = Math.max(0, allBars.length - count);
     this.panOffset = Math.min(this.panOffset, maxOffset);
     const endIdx = allBars.length - this.panOffset;
     const startIdx = Math.max(0, endIdx - count);
     const slice = allBars.slice(startIdx, endIdx);
+
+    if (this.onViewportChange && slice.length > 0) {
+      this.onViewportChange({
+        totalBars: allBars.length,
+        visibleBars: slice.length,
+        maxOffset,
+        panOffset: this.panOffset,
+        scrollRatio: maxOffset > 0 ? 1 - this.panOffset / maxOffset : 1,
+        startDate: slice[0].periodKey || slice[0].date,
+        endDate: slice[slice.length - 1].periodKey || slice[slice.length - 1].date,
+      });
+    }
 
     const availH = h - padT - padB;
     const macdH = this.showMACD ? Math.floor(availH * 0.22) : 0;

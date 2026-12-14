@@ -60,7 +60,7 @@
 
     <section class="stock-pool-section">
       <div class="section-header-row">
-        <h2>内置 22 只代表性 A 股（行业龙头 + 百亿小票 + 热门题材）</h2>
+        <h2>内置 32 只代表性 A 股（行业龙头 + 百亿小票 + 热门题材）</h2>
         <span class="muted-text">数据源：BaoStock 免费开源接口 · 复权口径：前复权 (qfq) · 分时明确标注为「真实 5 分钟 K 线」</span>
       </div>
       <div class="lobby-filter-bar">
@@ -117,6 +117,13 @@
             <button id="btnModeKline" class="tab-btn">多年 K 线总览（截至当前）</button>
           </div>
 
+          <div id="intradaySubControls" class="kline-controls">
+            <div class="period-group">
+              <button class="period-btn active" data-intraday-style="line">分时折线</button>
+              <button class="period-btn" data-intraday-style="candle">5分钟K线</button>
+            </div>
+          </div>
+
           <div id="klineSubControls" class="kline-controls" style="display: none;">
             <div class="period-group">
               <button class="period-btn active" data-period="1d">日线</button>
@@ -126,6 +133,20 @@
             </div>
             <label class="chk-label"><input type="checkbox" id="chkShowMA" checked /> MA</label>
             <label class="chk-label"><input type="checkbox" id="chkShowMACD" checked /> MACD</label>
+          </div>
+        </div>
+
+        <!-- 多年 K 线时间轴左右滑动与缩放控制条 -->
+        <div id="klineTimelineBar" class="kline-timeline-bar" style="display: none;">
+          <button id="btnKlinePanLeft" class="btn-mini" title="向左滑动查看更早历史">◀ 左滑</button>
+          <input id="klineScrollSlider" type="range" min="0" max="1000" value="1000" title="左右拖动时间轴浏览多年历史 K 线" />
+          <button id="btnKlinePanRight" class="btn-mini" title="向右滑动靠近最新时间">右滑 ▶</button>
+          <span id="klineRangeLabel" class="mono muted-text">--</span>
+          <div class="kline-zoom-group">
+            <button id="btnKlineZoomIn" class="btn-mini" title="放大 K 线">🔍+</button>
+            <button id="btnKlineZoomOut" class="btn-mini" title="缩小查看更长时间">🔍-</button>
+            <button id="btnKlineFitAll" class="btn-mini" title="一屏查看截至当前的全部 5 年历史">全历史</button>
+            <button id="btnKlineLatest" class="btn-mini" title="快速回到当前最新 K 线">回到最新</button>
           </div>
         </div>
 

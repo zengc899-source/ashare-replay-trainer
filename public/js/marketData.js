@@ -76,7 +76,7 @@ export async function fetchEventsData(code) {
 
 export async function refreshSymbolOnline(code, kind = 'stock') {
   if (_staticMode) {
-    throw new Error('当前为公开网页版（已内置 17 只股票 5 年日线 + 近 5 个月真实 5 分钟 K 线）；如需自行联网更新最新交易日，请使用本地客户端版本或由站长统一更新发布。');
+    throw new Error('当前为公开网页版（已内置 32 只股票 5 年日线 + 近 5 个月真实 5 分钟 K 线）；如需自行联网更新最新交易日，请使用本地客户端版本或由站长统一更新发布。');
   }
   const res = await fetch('/api/refresh', {
     method: 'POST',
