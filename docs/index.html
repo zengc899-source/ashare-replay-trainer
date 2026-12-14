@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A股明牌极速复盘训练场 · 纯模拟历史回放</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- 顶部固定合规免责声明 -->
+  <div class="disclaimer-bar">
+    <span>⚠️ <strong>纯模拟复盘训练游戏</strong> · 历史回放，不代表未来，不构成投资建议 · 严禁接入真实交易、真实资金、充值提现与荐股</span>
+  </div>
+
+  <!-- 1. 选股与开局配置大厅 -->
+  <main id="lobbyView" class="lobby-container">
+    <header class="lobby-header">
+      <div>
+        <h1>A股明牌极速复盘训练场</h1>
+        <p class="lobby-subtitle">
+          股票全程明牌 · 严格隐藏未来走势 · 真实多年日线(前复权) & 真实 5 分钟 K 线 · 绝不插值补线
+        </p>
+      </div>
+      <div class="lobby-header-actions">
+        <button id="btnRefreshIndex" class="btn btn-secondary">↻ 更新上证指数</button>
+      </div>
+    </header>
+
+    <section class="config-panel">
+      <div class="config-row">
+        <div class="config-field">
+          <label for="inputInitialCapital">初始模拟本金（元）</label>
+          <input id="inputInitialCapital" type="number" min="10000" step="10000" value="100000" />
+        </div>
+        <div class="config-field">
+          <label for="selectSessionDays">单局训练交易日数</label>
+          <select id="selectSessionDays">
+            <option value="10">10 个交易日（极速体验）</option>
+            <option value="20">20 个交易日（约 1 个月）</option>
+            <option value="40">40 个交易日（约 2 个月）</option>
+            <option value="60">60 个交易日（约 3 个月）</option>
+            <option value="105" selected>105 个交易日（约 5 个月 · 完整分时）</option>
+          </select>
+        </div>
+        <div class="config-field">
+          <label for="selectStartMode">历史回放起点</label>
+          <select id="selectStartMode">
+            <option value="recent_intraday" selected>最近真实 5 分钟 K 线区间（推荐，完整分时回放）</option>
+            <option value="history_2024_924">经典战役：2024年“924行情”前后（可按需拉取5分钟K线）</option>
+          </select>
+        </div>
+        <div class="config-cta">
+          <button id="btnStartSession" class="btn btn-primary btn-lg">🚀 开始明牌复盘训练</button>
+        </div>
+      </div>
+      <div id="selectedStockPreview" class="selected-preview">正在读取本地缓存股票池...</div>
+    </section>
+
+    <section class="stock-pool-section">
+      <div class="section-header-row">
+        <h2>内置 17 只代表性 A 股（12 只行业龙头 + 5 只百亿级小票）</h2>
+        <span class="muted-text">数据源：BaoStock 免费开源接口 · 复权口径：前复权 (qfq) · 分时明确标注为「真实 5 分钟 K 线」</span>
+      </div>
+      <div id="stockLobbyGrid" class="stock-grid"></div>
+    </section>
+
+    <footer class="lobby-footer">
+      <div><strong>数据透明说明：</strong>第一版默认通过 BaoStock 拉取真实多年日线（前复权）与最近约 90 天真实 5 分钟 K 线到本地缓存。不承诺免费提供全量历史 1 分钟/逐笔行情及全量历史新闻，任何缺失区间均明确提示，绝不用假线补齐。</div>
+    </footer>
+  </main>
+
+  <!-- 2. 复盘训练主终端 -->
+  <section id="trainerView" class="trainer-shell" style="display: none;">
+    <!-- 顶部明牌状态条 -->
+    <header class="trainer-topbar">
+      <div class="topbar-left">
+        <button id="btnBackLobby" class="btn btn-secondary btn-sm">← 选股大厅</button>
+        <div class="stock-identity">
+          <span id="headerStockName" class="id-name">--</span>
+          <span id="headerStockBoard" class="badge badge-10cm">--</span>
+        </div>
+        <div class="live-quote">
+          <span id="headerLivePrice" class="live-price">--</span>
+          <span id="headerLivePct" class="live-pct">--</span>
+        </div>
+      </div>
+      <div class="topbar-center">
+        <div id="headerDateClock" class="clock-pill">--</div>
+        <div id="headerDataMeta" class="meta-pill">--</div>
+      </div>
+      <div class="topbar-right">
+        <button id="btnOpenStageSummary" class="btn btn-secondary btn-sm">📊 阶段总结</button>
+        <button id="btnEndSession" class="btn btn-outline-danger btn-sm">🏁 结束并结算</button>
+      </div>
+    </header>
+
+    <!-- 主体两栏布局 -->
+    <div class="trainer-body">
+      <!-- 左侧：图表 + 播放控制 + 大盘指数 -->
+      <div class="left-workspace">
+        <!-- 图表模式切换条 -->
+        <div class="chart-toolbar">
+          <div class="mode-tabs">
+            <button id="btnModeIntraday" class="tab-btn active">当日分时（真实5分钟K线）</button>
+            <button id="btnCloseIntraday" class="btn-icon-close" title="关闭当日分时，切换至多年历史 K 线总览">✕ 关闭分时看整体</button>
+            <button id="btnModeKline" class="tab-btn">多年 K 线总览（截至当前）</button>
+          </div>
+
+          <div id="klineSubControls" class="kline-controls" style="display: none;">
+            <div class="period-group">
+              <button class="period-btn active" data-period="1d">日线</button>
+              <button class="period-btn" data-period="1w">周线</button>
+              <button class="period-btn" data-period="1M">月线</button>
+              <button class="period-btn" data-period="1Y">年线</button>
+            </div>
+            <label class="chk-label"><input type="checkbox" id="chkShowMA" checked /> MA</label>
+            <label class="chk-label"><input type="checkbox" id="chkShowMACD" checked /> MACD</label>
+          </div>
+        </div>
+
+        <!-- 缺失分时数据诚实提示条 -->
+        <div id="missingIntradayBanner" class="warning-banner" style="display: none;">
+          <span>⚠️ 当日缺少本地真实分时 K 线数据（严禁使用日线插值或随机补线）。</span>
+          <button id="btnFetchMissing5m" class="btn btn-sm btn-primary">↻ 联网拉取该区间真实 5 分钟 K 线</button>
+        </div>
+
+        <!-- 主图表画布容器 -->
+        <div class="main-chart-wrap">
+          <canvas id="mainChartCanvas"></canvas>
+          <div id="chartTooltip" class="chart-tooltip" style="display: none;"></div>
+        </div>
+
+        <!-- 播放控制条 -->
+        <div class="playback-bar">
+          <div class="pb-controls">
+            <button id="btnStepBack" class="btn btn-secondary btn-sm" title="后退回看（禁止补单）">⏮ 后退</button>
+            <button id="btnPlayPause" class="btn btn-primary btn-sm">▶ 播放</button>
+            <button id="btnStepForward" class="btn btn-secondary btn-sm" title="单步前进">⏭ 前进</button>
+          </div>
+
+          <div class="speed-group">
+            <button class="speed-btn" data-speed="1">1x</button>
+            <button class="speed-btn active" data-speed="5">5x</button>
+            <button class="speed-btn" data-speed="20">20x</button>
+            <button class="speed-btn" data-speed="60">60x</button>
+          </div>
+
+          <div class="progress-wrap">
+            <span class="muted-text">当日进度</span>
+            <input id="dayProgressSlider" type="range" min="0" max="48" value="0" />
+            <span id="dayProgressLabel" class="mono">0%</span>
+          </div>
+
+          <div class="pb-extra">
+            <button id="btnJumpFrontier" class="btn btn-warning btn-sm" style="display: none;">⏩ 回到最新进度（解锁下单）</button>
+            <button id="btnQuickNextDay" class="btn btn-primary btn-sm" style="display: none;">▶ 进入第二天</button>
+          </div>
+        </div>
+
+        <!-- 大盘指数参考条 -->
+        <div class="index-panel">
+          <canvas id="indexMiniCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- 右侧：账户 + 模拟交易 + 利好利空事件 + 成交记录 -->
+      <aside class="right-sidebar">
+        <!-- 账户资产卡片 -->
+        <div class="side-card">
+          <div class="card-title">模拟账户资产</div>
+          <div class="acc-grid">
+            <div><span class="acc-k">总资产</span><strong id="accTotalAssets">--</strong></div>
+            <div><span class="acc-k">总盈亏</span><strong id="accTotalPnl">--</strong></div>
+            <div><span class="acc-k">可用资金</span><span id="accCash">--</span></div>
+            <div><span class="acc-k">持仓市值</span><span id="accMarketValue">--</span></div>
+            <div><span class="acc-k">持仓 / T+1可卖</span><span id="accShares">--</span></div>
+            <div><span class="acc-k">持仓成本 / 回撤</span><span><em id="accAvgCost">--</em> / <em id="accMaxDrawdown" class="text-down">0%</em></span></div>
+          </div>
+        </div>
+
+        <!-- 模拟交易下单卡片 -->
+        <div class="side-card">
+          <div class="order-tabs">
+            <button id="tabBuy" class="order-tab buy active">模拟买入</button>
+            <button id="tabSell" class="order-tab sell">模拟卖出</button>
+          </div>
+          <div id="orderLimitsHint" class="order-hint">--</div>
+          <div class="fraction-row">
+            <button class="frac-btn" data-fraction="1">全仓</button>
+            <button class="frac-btn" data-fraction="0.5">半仓</button>
+            <button class="frac-btn" data-fraction="0.3333">1/3仓</button>
+            <button class="frac-btn" data-fraction="0.25">1/4仓</button>
+          </div>
+          <div class="order-input-row">
+            <label for="inputOrderShares">股数</label>
+            <input id="inputOrderShares" type="number" min="100" step="100" value="100" />
+            <button id="btnSubmitOrder" class="btn btn-buy">模拟买入下单</button>
+          </div>
+          <div class="order-rules-note">
+            佣金万2.5(最低¥5) · 卖出印花税千0.5 · 过户费万0.1 · 按真实K线区间+滑点成交 · 严禁补单
+          </div>
+        </div>
+
+        <!-- 利好/利空/传闻事件流 -->
+        <div class="side-card event-card">
+          <div class="card-title">
+            <span>利好 / 利空 / 传闻事件流</span>
+            <span class="muted-text" style="font-weight:400;font-size:11px;">按公开时间自动揭晓</span>
+          </div>
+          <div id="eventFeedList" class="event-list"></div>
+        </div>
+
+        <!-- 最近成交 -->
+        <div class="side-card trades-mini-card">
+          <div class="card-title">本局成交记录</div>
+          <div id="recentTradesList" class="trades-mini-list"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 通用弹窗遮罩（当日结束 / 阶段总结 / 最终结算） -->
+  <div id="modalOverlay" class="modal-overlay">
+    <div id="modalContent" class="modal-box"></div>
+  </div>
+
+  <!-- Toast 通知容器 -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

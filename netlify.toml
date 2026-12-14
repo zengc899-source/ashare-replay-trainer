@@ -1,0 +1,7 @@
+[build]
+  publish = "dist_web"
+
+[[headers]]
+  for = "/static_data/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"
