@@ -22,6 +22,8 @@
         </p>
       </div>
       <div class="lobby-header-actions">
+        <button id="btnShowHistory" class="btn btn-secondary">🏆 我的历史战绩</button>
+        <button id="btnRandomStock" class="btn btn-secondary">🎲 随机抽一只</button>
         <button id="btnRefreshIndex" class="btn btn-secondary">↻ 更新上证指数</button>
       </div>
     </header>
@@ -58,8 +60,17 @@
 
     <section class="stock-pool-section">
       <div class="section-header-row">
-        <h2>内置 17 只代表性 A 股（12 只行业龙头 + 5 只百亿级小票）</h2>
+        <h2>内置 22 只代表性 A 股（行业龙头 + 百亿小票 + 热门题材）</h2>
         <span class="muted-text">数据源：BaoStock 免费开源接口 · 复权口径：前复权 (qfq) · 分时明确标注为「真实 5 分钟 K 线」</span>
+      </div>
+      <div class="lobby-filter-bar">
+        <input id="inputStockSearch" type="text" class="search-input" placeholder="🔍 搜索股票名称、代码或行业（如：中国动力、哈药、AI、半导体）..." />
+        <div class="filter-pills">
+          <button class="filter-pill active" data-filter="all">全部</button>
+          <button class="filter-pill" data-filter="leader">行业龙头</button>
+          <button class="filter-pill" data-filter="small">百亿小票</button>
+          <button class="filter-pill" data-filter="20cm">20cm 高弹性</button>
+        </div>
       </div>
       <div id="stockLobbyGrid" class="stock-grid"></div>
     </section>
@@ -155,6 +166,9 @@
             <button id="btnJumpFrontier" class="btn btn-warning btn-sm" style="display: none;">⏩ 回到最新进度（解锁下单）</button>
             <button id="btnQuickNextDay" class="btn btn-primary btn-sm" style="display: none;">▶ 进入第二天</button>
           </div>
+          <div class="shortcut-hint" title="键盘快捷键说明">
+            ⌨ <code>空格</code>播放/暂停 · <code>←/→</code>步进 · <code>1-4</code>倍速 · <code>Tab</code>切K线 · <code>B/S</code>买卖
+          </div>
         </div>
 
         <!-- 大盘指数参考条 -->
@@ -199,6 +213,19 @@
           <div class="order-rules-note">
             佣金万2.5(最低¥5) · 卖出印花税千0.5 · 过户费万0.1 · 按真实K线区间+滑点成交 · 严禁补单
           </div>
+          <div class="alert-guard-box">
+            <div class="alert-guard-head">
+              <span>🎯 止盈 / 止损触发自动暂停</span>
+              <div>
+                <button id="btnAutoGuard" class="btn-mini" title="按当前成本或现价一键设 +10% 止盈 / -5% 止损">+10% / -5%</button>
+                <button id="btnClearGuard" class="btn-mini">清除</button>
+              </div>
+            </div>
+            <div class="alert-guard-inputs">
+              <label>止盈价 <input id="inputTakeProfit" type="number" step="0.01" placeholder="可选" /></label>
+              <label>止损价 <input id="inputStopLoss" type="number" step="0.01" placeholder="可选" /></label>
+            </div>
+          </div>
         </div>
 
         <!-- 利好/利空/传闻事件流 -->
@@ -208,6 +235,15 @@
             <span class="muted-text" style="font-weight:400;font-size:11px;">按公开时间自动揭晓</span>
           </div>
           <div id="eventFeedList" class="event-list"></div>
+        </div>
+
+        <!-- 本局复盘笔记 -->
+        <div class="side-card notes-card">
+          <div class="card-title">
+            <span>📝 本局复盘笔记</span>
+            <button id="btnInsertNoteStamp" class="btn-mini">+ 插入当前时间价位</button>
+          </div>
+          <textarea id="sessionNotesInput" class="notes-textarea" rows="3" placeholder="随手记录买卖逻辑、情绪与教训，最终结算报告将一并展示..."></textarea>
         </div>
 
         <!-- 最近成交 -->

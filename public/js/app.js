@@ -21,10 +21,14 @@ import { ChartViewController } from './chartView.js';
 import { renderDayEndModalContent, renderFullSettlementModal } from './settlement.js';
 import { closeModal, openModal, renderEventFeed, renderStockLobbyGrid, renderTradesMiniLog, showToast } from './ui.js';
 
+const HISTORY_STORAGE_KEY = 'ashare_replay_history_v1';
+
 const appState = {
   stocksList: [],
   indicesList: [],
   selectedCode: null,
+  lobbySearch: '',
+  lobbyFilter: 'all',
   stockData: null,
   indexData: null,
   playback: null,
@@ -33,6 +37,7 @@ const appState = {
   chart: null,
   orderSide: 'BUY',
   startStockPrice: 0,
+  guardTriggeredSide: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -60,11 +65,27 @@ async function loadLobby() {
   }
 }
 
+function getFilteredStocks() {
+  const kw = (appState.lobbySearch || '').trim().toLowerCase();
+  const f = appState.lobbyFilter || 'all';
+  return (appState.stocksList || []).filter((s) => {
+    if (f === 'small' && !s.capTier) return false;
+    if (f === 'leader' && s.capTier) return false;
+    if (f === '20cm' && (s.limitPct || 0.1) < 0.2) return false;
+    if (kw) {
+      const hay = `${s.name} ${s.symbol} ${s.code} ${s.industry} ${s.board} ${s.description || ''}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+}
+
 function renderLobby() {
   const grid = $('stockLobbyGrid');
+  const filtered = getFilteredStocks();
   renderStockLobbyGrid(
     grid,
-    appState.stocksList,
+    filtered,
     appState.selectedCode,
     (code) => {
       appState.selectedCode = code;
@@ -158,6 +179,10 @@ async function startTrainingSession() {
     appState.trading = new SimTradingEngine(stockData, { initialCapital: capital });
     appState.trading.onNewTradingDay(daily[startIdx].date);
     appState.startStockPrice = daily[startIdx].preclose || daily[startIdx].open;
+    appState.guardTriggeredSide = null;
+    if ($('inputTakeProfit')) $('inputTakeProfit').value = '';
+    if ($('inputStopLoss')) $('inputStopLoss').value = '';
+    if ($('sessionNotesInput')) $('sessionNotesInput').value = '';
 
     if (!appState.chart) {
       appState.chart = new ChartViewController({
@@ -230,6 +255,22 @@ function onPlaybackUpdate(pbState, eventType) {
   if (eventType === 'session_finished') {
     openFinalSettlement(true);
     return;
+  }
+
+  // 止盈 / 止损条件单触发检查（持仓且盘中播放时自动暂停并醒目提醒）
+  if (eventType === 'tick' && trading.totalShares > 0 && pbState.isAtFrontier) {
+    const curP = getLatestMarkPrice();
+    const tp = Number($('inputTakeProfit')?.value || 0);
+    const sl = Number($('inputStopLoss')?.value || 0);
+    if (tp > 0 && curP >= tp && appState.guardTriggeredSide !== 'TP') {
+      appState.guardTriggeredSide = 'TP';
+      pb.pause();
+      showToast(`🎯 触发止盈提醒！现价 ¥${curP.toFixed(2)} 已达设定止盈价 ¥${tp.toFixed(2)}，已自动暂停播放。`, 'success', 7000);
+    } else if (sl > 0 && curP <= sl && appState.guardTriggeredSide !== 'SL') {
+      appState.guardTriggeredSide = 'SL';
+      pb.pause();
+      showToast(`🛑 触发止损提醒！现价 ¥${curP.toFixed(2)} 已跌破设定止损价 ¥${sl.toFixed(2)}，已自动暂停播放。`, 'error', 7000);
+    }
   }
 
   updateAllViews(pbState);
@@ -397,6 +438,72 @@ function openDayEndPrompt(dayRecord, pbState) {
   });
 }
 
+function saveSessionHistoryRecord(record) {
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    list.unshift(record);
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(list.slice(0, 50)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function openHistoryModal() {
+  let list = [];
+  try {
+    list = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || '[]');
+  } catch {
+    list = [];
+  }
+  const rows =
+    list.length > 0
+      ? list
+          .map(
+            (r) => `
+          <tr>
+            <td>${r.finishedAt}</td>
+            <td><strong>${r.stockName}</strong> <span class="muted-text">${r.symbol}</span></td>
+            <td class="muted-text">${r.dateRange}</td>
+            <td class="${r.returnPct >= 0 ? 'text-up' : 'text-down'}">${r.returnPct >= 0 ? '+' : ''}${r.returnPct}%</td>
+            <td class="${r.excessReturnPct >= 0 ? 'text-up' : 'text-down'}">${r.excessReturnPct >= 0 ? '+' : ''}${r.excessReturnPct}%</td>
+            <td class="text-down">-${r.maxDrawdownPct}%</td>
+            <td>${r.winRatePct}% (${r.totalTradesCount}笔)</td>
+          </tr>`
+          )
+          .join('')
+      : `<tr><td colspan="7" class="muted-text" style="text-align:center;padding:18px;">暂无历史结算战绩，完成一局最终结算后将自动记录在此。</td></tr>`;
+
+  openModal(
+    `
+    <div class="modal-header">
+      <h3>🏆 我的历史复盘战绩（本地记录）</h3>
+      <span class="muted-text">共 ${list.length} 局记录</span>
+    </div>
+    <div class="trades-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>完成时间</th><th>标的</th><th>训练区间</th><th>总收益率</th><th>超额收益</th><th>最大回撤</th><th>胜率/笔数</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <div class="modal-actions">
+      ${list.length ? `<button class="btn btn-outline-danger" data-action="clear-history">清空战绩</button>` : ''}
+      <button class="btn btn-primary" data-action="close-modal">关闭</button>
+    </div>
+    `,
+    (box) => {
+      box.querySelector('[data-action="close-modal"]')?.addEventListener('click', closeModal);
+      box.querySelector('[data-action="clear-history"]')?.addEventListener('click', () => {
+        localStorage.removeItem(HISTORY_STORAGE_KEY);
+        closeModal();
+        showToast('已清空本地历史战绩记录', 'info');
+      });
+    }
+  );
+}
+
 function openFinalSettlement(isFinal) {
   const pb = appState.playback;
   pb.pause();
@@ -409,6 +516,21 @@ function openFinalSettlement(isFinal) {
   const stats = appState.trading.getSettlementStats(finalPrice, appState.startStockPrice);
   const startDate = appState.stockData.daily[pbState.startDateIndex]?.date || '';
   const dateRangeLabel = `${startDate} ~ ${pbState.currentDate}`;
+  const sessionNotes = $('sessionNotesInput')?.value || '';
+
+  if (isFinal) {
+    saveSessionHistoryRecord({
+      finishedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+      stockName: appState.stockData.name,
+      symbol: appState.stockData.symbol,
+      dateRange: dateRangeLabel,
+      returnPct: stats.returnPct,
+      excessReturnPct: stats.excessReturnPct,
+      maxDrawdownPct: stats.maxDrawdownPct,
+      winRatePct: stats.winRatePct,
+      totalTradesCount: stats.totalTradesCount,
+    });
+  }
 
   openModal('', (box) => {
     renderFullSettlementModal(box, {
@@ -416,6 +538,7 @@ function openFinalSettlement(isFinal) {
       stats,
       isFinal,
       dateRangeLabel,
+      sessionNotes,
     });
     box.querySelector('[data-action="close-modal"]')?.addEventListener('click', () => closeModal());
     box.querySelector('[data-action="back-lobby"]')?.addEventListener('click', () => {
@@ -571,6 +694,99 @@ function bindStaticEvents() {
   // 点击遮罩关闭弹窗（非强制）
   $('modalOverlay').addEventListener('click', (e) => {
     if (e.target === $('modalOverlay')) closeModal();
+  });
+
+  // 大厅搜索、分类筛选、随机选股与历史战绩
+  $('inputStockSearch')?.addEventListener('input', (e) => {
+    appState.lobbySearch = e.target.value;
+    renderLobby();
+  });
+  document.querySelectorAll('.filter-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-pill').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      appState.lobbyFilter = btn.dataset.filter || 'all';
+      renderLobby();
+    });
+  });
+  $('btnRandomStock')?.addEventListener('click', () => {
+    const pool = getFilteredStocks().filter((s) => s.cached);
+    if (!pool.length) {
+      showToast('当前筛选条件下暂无已缓存股票', 'warning');
+      return;
+    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    appState.selectedCode = pick.code;
+    renderLobby();
+    showToast(`🎲 随机抽中：${pick.name} (${pick.symbol}) · ${pick.industry}`, 'info', 3500);
+  });
+  $('btnShowHistory')?.addEventListener('click', openHistoryModal);
+
+  // 止盈 / 止损快捷设置
+  $('btnAutoGuard')?.addEventListener('click', () => {
+    const base = appState.trading?.avgCost > 0 ? appState.trading.avgCost : getLatestMarkPrice();
+    if (!base || base <= 0) return;
+    $('inputTakeProfit').value = (base * 1.1).toFixed(2);
+    $('inputStopLoss').value = (base * 0.95).toFixed(2);
+    appState.guardTriggeredSide = null;
+    showToast(`已按基准价 ¥${base.toFixed(2)} 设置：止盈 ¥${(base * 1.1).toFixed(2)} (+10%) / 止损 ¥${(base * 0.95).toFixed(2)} (-5%)`, 'info', 3500);
+  });
+  $('btnClearGuard')?.addEventListener('click', () => {
+    $('inputTakeProfit').value = '';
+    $('inputStopLoss').value = '';
+    appState.guardTriggeredSide = null;
+  });
+  $('inputTakeProfit')?.addEventListener('input', () => { appState.guardTriggeredSide = null; });
+  $('inputStopLoss')?.addEventListener('input', () => { appState.guardTriggeredSide = null; });
+
+  // 复盘笔记一键插入当前时间价位
+  $('btnInsertNoteStamp')?.addEventListener('click', () => {
+    if (!appState.playback) return;
+    const pbState = appState.playback.getState();
+    const p = getLatestMarkPrice();
+    const stamp = `[${pbState.timestamp} @ ¥${p.toFixed(2)}] `;
+    const ta = $('sessionNotesInput');
+    ta.value = ta.value ? `${ta.value}\n${stamp}` : stamp;
+    ta.focus();
+  });
+
+  // 专业键盘快捷键（仅在训练页面且非输入框聚焦时触发）
+  window.addEventListener('keydown', (e) => {
+    if (!appState.playback || $('trainerView').style.display === 'none') return;
+    const tag = (e.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if ($('modalOverlay').classList.contains('open')) {
+      if (e.key === 'Escape') closeModal();
+      return;
+    }
+
+    if (e.code === 'Space') {
+      e.preventDefault();
+      appState.playback.togglePlay();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      appState.playback.stepForward(false);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      appState.playback.stepBackward();
+    } else if (e.key === '1') {
+      appState.playback.setSpeed(1);
+    } else if (e.key === '2') {
+      appState.playback.setSpeed(5);
+    } else if (e.key === '3') {
+      appState.playback.setSpeed(20);
+    } else if (e.key === '4') {
+      appState.playback.setSpeed(60);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const nextMode = appState.chart.mode === 'intraday' ? 'kline' : 'intraday';
+      appState.chart.setMode(nextMode);
+      updateAllViews(appState.playback.getState());
+    } else if (e.key === 'b' || e.key === 'B') {
+      $('tabBuy').click();
+    } else if (e.key === 's' || e.key === 'S') {
+      $('tabSell').click();
+    }
   });
 
   window.addEventListener('resize', () => {

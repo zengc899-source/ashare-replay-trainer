@@ -76,7 +76,7 @@ export function renderDayEndModalContent({
   `;
 }
 
-export function renderFullSettlementModal(containerEl, { stockMeta, stats, isFinal, dateRangeLabel }) {
+export function renderFullSettlementModal(containerEl, { stockMeta, stats, isFinal, dateRangeLabel, sessionNotes = '' }) {
   const diagnostics = [];
   if (stats.totalTradesCount === 0) {
     diagnostics.push('本局全程空仓观望，零回撤但也错过了潜在波段机会。');
@@ -169,6 +169,15 @@ export function renderFullSettlementModal(containerEl, { stockMeta, stats, isFin
       <div class="section-sub">复盘诊断</div>
       <ul>${diagnostics.map((d) => `<li>${d}</li>`).join('')}</ul>
     </div>
+
+    ${
+      sessionNotes && sessionNotes.trim()
+        ? `<div class="review-notes">
+             <div class="section-sub">📝 我的本局复盘笔记</div>
+             <pre style="white-space:pre-wrap;background:#0d1117;border:1px solid #243044;border-radius:6px;padding:10px;color:#e6edf3;font-family:inherit;font-size:12px;margin-bottom:12px;">${sessionNotes.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>
+           </div>`
+        : ''
+    }
 
     <div class="trades-table-wrap">
       <div class="section-sub">每笔成交明细（均按真实分时 K 线可成交区间 + 滑点模拟）</div>
