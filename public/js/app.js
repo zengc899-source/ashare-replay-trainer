@@ -630,9 +630,7 @@ function bindStaticEvents() {
 
   // 视图切换：当日分时 <-> 多年 K 线总览
   $('btnModeIntraday').addEventListener('click', () => {
-    // 若起始交易日有本地真实分时则默认打开分时折线，否则自动切到多年 K 线视图
-    const startHasIntraday = Boolean(stockData.intradayByDate && stockData.intradayByDate[daily[startIdx].date]?.length);
-    appState.chart.setMode(startHasIntraday ? 'intraday' : 'kline');
+    appState.chart.setMode('intraday');
     updateAllViews(appState.playback.getState());
   });
   $('btnCloseIntraday').addEventListener('click', () => {
