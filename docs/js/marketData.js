@@ -25,14 +25,14 @@ export async function fetchStockList() {
     // fallback to static site data
   }
   _staticMode = true;
-  const res = await fetch('/static_data/stocks.json');
+  const res = await fetch('./static_data/stocks.json');
   if (!res.ok) throw new Error(`获取股票列表失败 (HTTP ${res.status})`);
   return res.json();
 }
 
 export async function fetchStockData(code) {
   if (_staticMode) {
-    const res = await fetch(`/static_data/stock_${encodeURIComponent(code)}.json`);
+    const res = await fetch(`./static_data/stock_${encodeURIComponent(code)}.json`);
     if (!res.ok) throw new Error(`公开网站暂未打包 ${code} 的行情数据`);
     return res.json();
   }
@@ -48,7 +48,7 @@ export async function fetchStockData(code) {
 
 export async function fetchIndexData(code = 'sh.000001') {
   if (_staticMode) {
-    const res = await fetch(`/static_data/index_${encodeURIComponent(code)}.json`);
+    const res = await fetch(`./static_data/index_${encodeURIComponent(code)}.json`);
     if (!res.ok) throw new Error(`公开网站暂未打包指数 ${code} 数据`);
     return res.json();
   }
@@ -64,7 +64,7 @@ export async function fetchIndexData(code = 'sh.000001') {
 
 export async function fetchEventsData(code) {
   if (_staticMode) {
-    const res = await fetch(`/static_data/events_${encodeURIComponent(code)}.json`);
+    const res = await fetch(`./static_data/events_${encodeURIComponent(code)}.json`);
     if (!res.ok) return { code, events: [] };
     return res.json();
   }
