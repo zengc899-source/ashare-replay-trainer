@@ -110,10 +110,31 @@ function renderLobby() {
 
   const sel = appState.stocksList.find((s) => s.code === appState.selectedCode);
   const infoEl = $('selectedStockPreview');
+  const dateInput = $('inputCustomStartDate');
   if (sel) {
+    if (dateInput && sel.dailyRange && sel.dailyRange.length === 2) {
+      dateInput.min = sel.dailyRange[0];
+      dateInput.max = sel.dailyRange[1];
+      if (!dateInput.value || dateInput.value < sel.dailyRange[0] || dateInput.value > sel.dailyRange[1]) {
+        dateInput.value = sel.intradayRange && sel.intradayRange.length === 2 ? sel.intradayRange[0] : sel.dailyRange[0];
+      }
+    }
+    const chosenDate = dateInput?.value || '';
+    const inIntraday =
+      sel.intradayRange &&
+      sel.intradayRange.length === 2 &&
+      chosenDate >= sel.intradayRange[0] &&
+      chosenDate <= sel.intradayRange[1];
+    const dateNote =
+      $('selectStartMode')?.value === 'custom_date'
+        ? inIntraday
+          ? ` · 📅 自选起点 ${chosenDate}（含真实 5 分钟分时）`
+          : ` · 📅 自选起点 ${chosenDate}（日线步进复盘，本地端可补拉5分钟分时）`
+        : '';
+
     infoEl.innerHTML = `已选择明牌标的：<strong>${sel.name} (${sel.symbol})</strong> · ${sel.board} (±${Math.round(sel.limitPct * 100)}%) · ${
       sel.cached ? `本地已缓存 ${sel.dailyCount} 条日线 / ${sel.intradayDaysCount} 天真实5分钟K线` : '⚠️ 尚未缓存本地数据'
-    }`;
+    }${dateNote}`;
   }
 }
 
@@ -151,7 +172,19 @@ async function startTrainingSession() {
     let startIdx = Math.max(0, daily.length - daysLen);
     let endIdx = daily.length - 1;
 
-    if (startMode === 'recent_intraday' && intradayDates.length > 0) {
+    if (startMode === 'custom_date') {
+      const customDate = $('inputCustomStartDate')?.value || '';
+      if (customDate) {
+        const idxCustom = daily.findIndex((d) => d.date >= customDate);
+        if (idxCustom >= 0) {
+          startIdx = idxCustom;
+          endIdx = Math.min(daily.length - 1, idxCustom + daysLen - 1);
+        } else {
+          startIdx = Math.max(0, daily.length - daysLen);
+          endIdx = daily.length - 1;
+        }
+      }
+    } else if (startMode === 'recent_intraday' && intradayDates.length > 0) {
       const firstIntradayIdx = daily.findIndex((d) => d.date === intradayDates[0]);
       const lastIntradayIdx = daily.findIndex((d) => d.date === intradayDates[intradayDates.length - 1]);
       if (firstIntradayIdx >= 0 && lastIntradayIdx >= firstIntradayIdx) {
@@ -202,7 +235,9 @@ async function startTrainingSession() {
         }
       };
     }
-    appState.chart.setMode('intraday');
+    // 若起始交易日有本地真实分时则默认打开分时折线，否则自动切到多年 K 线视图
+    const startHasIntraday = Boolean(stockData.intradayByDate && stockData.intradayByDate[daily[startIdx].date]?.length);
+    appState.chart.setMode(startHasIntraday ? 'intraday' : 'kline');
 
     appState.playback.onChange((pbState, eventType) => {
       onPlaybackUpdate(pbState, eventType);
@@ -595,7 +630,9 @@ function bindStaticEvents() {
 
   // 视图切换：当日分时 <-> 多年 K 线总览
   $('btnModeIntraday').addEventListener('click', () => {
-    appState.chart.setMode('intraday');
+    // 若起始交易日有本地真实分时则默认打开分时折线，否则自动切到多年 K 线视图
+    const startHasIntraday = Boolean(stockData.intradayByDate && stockData.intradayByDate[daily[startIdx].date]?.length);
+    appState.chart.setMode(startHasIntraday ? 'intraday' : 'kline');
     updateAllViews(appState.playback.getState());
   });
   $('btnCloseIntraday').addEventListener('click', () => {
@@ -759,6 +796,15 @@ function bindStaticEvents() {
     showToast(`🎲 随机抽中：${pick.name} (${pick.symbol}) · ${pick.industry}`, 'info', 3500);
   });
   $('btnShowHistory')?.addEventListener('click', openHistoryModal);
+
+  // 自定义开始日期：一旦修改日期自动切换到「自定义开始日期」模式并刷新提示
+  $('inputCustomStartDate')?.addEventListener('change', () => {
+    if ($('selectStartMode')) $('selectStartMode').value = 'custom_date';
+    renderLobby();
+  });
+  $('selectStartMode')?.addEventListener('change', () => {
+    renderLobby();
+  });
 
   // 止盈 / 止损快捷设置
   $('btnAutoGuard')?.addEventListener('click', () => {

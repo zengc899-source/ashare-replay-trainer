@@ -42,14 +42,20 @@
             <option value="40">40 个交易日（约 2 个月）</option>
             <option value="60">60 个交易日（约 3 个月）</option>
             <option value="105" selected>105 个交易日（约 5 个月 · 完整分时）</option>
+            <option value="250">250 个交易日（约 1 年 · 多年趋势）</option>
           </select>
         </div>
         <div class="config-field">
           <label for="selectStartMode">历史回放起点</label>
           <select id="selectStartMode">
-            <option value="recent_intraday" selected>最近真实 5 分钟 K 线区间（推荐，完整分时回放）</option>
-            <option value="history_2024_924">经典战役：2024年“924行情”前后（可按需拉取5分钟K线）</option>
+            <option value="recent_intraday" selected>最近真实 5 分钟 K 线区间（完整分时）</option>
+            <option value="custom_date">自定义开始日期（自由选择哪天开始）</option>
+            <option value="history_2024_924">经典战役：2024年“924行情”前后</option>
           </select>
+        </div>
+        <div class="config-field" id="customDateField">
+          <label for="inputCustomStartDate">自定义开始日期（休市日自动顺延）</label>
+          <input id="inputCustomStartDate" type="date" value="2026-07-06" min="2021-11-30" max="2026-12-14" />
         </div>
         <div class="config-cta">
           <button id="btnStartSession" class="btn btn-primary btn-lg">🚀 开始明牌复盘训练</button>
