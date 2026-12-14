@@ -13,13 +13,13 @@ import {
   getVisibleDailyBars,
   getVisibleIndexBars,
   refreshSymbolOnline,
-} from './marketData.js';
-import { PlaybackController } from './playback.js';
-import { EventSystem } from './eventSystem.js';
-import { SimTradingEngine } from './simTrading.js';
-import { ChartViewController } from './chartView.js';
-import { renderDayEndModalContent, renderFullSettlementModal } from './settlement.js';
-import { closeModal, openModal, renderEventFeed, renderStockLobbyGrid, renderTradesMiniLog, showToast } from './ui.js';
+} from './marketData.js?v=1797260088';
+import { PlaybackController } from './playback.js?v=1797260088';
+import { EventSystem } from './eventSystem.js?v=1797260088';
+import { SimTradingEngine } from './simTrading.js?v=1797260088';
+import { ChartViewController } from './chartView.js?v=1797260088';
+import { renderDayEndModalContent, renderFullSettlementModal } from './settlement.js?v=1797260088';
+import { closeModal, openModal, renderEventFeed, renderStockLobbyGrid, renderTradesMiniLog, showToast } from './ui.js?v=1797260088';
 
 const HISTORY_STORAGE_KEY = 'ashare_replay_history_v1';
 
