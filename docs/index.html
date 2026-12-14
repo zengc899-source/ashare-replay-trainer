@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>A股明牌极速复盘训练场 · 纯模拟历史回放</title>
-  <link rel="stylesheet" href="./css/style.css?v=1797261538" />
+  <link rel="stylesheet" href="./css/style.css?v=1797261682" />
 </head>
 <body>
   <!-- 顶部固定合规免责声明 -->
@@ -158,8 +158,8 @@
 
         <!-- 缺失分时数据诚实提示条 -->
         <div id="missingIntradayBanner" class="warning-banner" style="display: none;">
-          <span>⚠️ 当日缺少本地真实分时 K 线数据（严禁使用日线插值或随机补线）。</span>
-          <button id="btnFetchMissing5m" class="btn btn-sm btn-primary">↻ 联网拉取该区间真实 5 分钟 K 线</button>
+          <span>ℹ️ 该早期日期仅预装真实日线（未预装 5 分钟分时，严禁插值补线）。可直接切换「多年 K 线总览」按日线复盘与模拟买卖。</span>
+          <button id="btnFetchMissing5m" class="btn btn-sm btn-primary">↻ 本地端补拉该区间 5 分钟 K 线</button>
         </div>
 
         <!-- 主图表画布容器 -->
@@ -290,6 +290,6 @@
   <!-- Toast 通知容器 -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./js/app.js?v=1797261538"></script>
+  <script type="module" src="./js/app.js?v=1797261682"></script>
 </body>
 </html>

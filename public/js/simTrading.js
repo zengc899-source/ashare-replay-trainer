@@ -73,21 +73,26 @@ export class SimTradingEngine {
       };
     }
 
-    if (playbackState.dayPhase === 'day_end') {
+    // 日线复盘模式（早期历史日期无本地 5 分钟分时）：允许在当日日线揭晓后按真实日线收盘区间+滑点模拟成交，绝不伪造分时
+    const isDailyFallbackMode = !playbackState.hasIntraday && playbackState.dayPhase === 'day_end' && Boolean(currentDailyBar);
+
+    if (playbackState.dayPhase === 'day_end' && !isDailyFallbackMode) {
       return {
         ok: false,
         reason: '当日已收盘（15:00 后非交易时段），无法下单，请点击「进入第二天」。',
       };
     }
 
-    if (!currentBar) {
+    const effectiveBar = currentBar || (isDailyFallbackMode ? { ...currentDailyBar, time: '15:00(日线)' } : null);
+
+    if (!effectiveBar) {
       return {
         ok: false,
-        reason: '当前时段无真实分时 K 线数据（不提供假线成交），请先联网获取真实 5 分钟 K 线或进入下一交易日。',
+        reason: '当前时段无真实分时 K 线数据（不提供假线成交），请点击「前进」揭晓当日日线后再按日线模拟下单，或选择 2026-07-06 之后的完整分时区间。',
       };
     }
 
-    const t = currentBar.time || '';
+    const t = effectiveBar.time || '';
     if (t > '11:30' && t < '13:00') {
       return {
         ok: false,
@@ -102,7 +107,7 @@ export class SimTradingEngine {
       };
     }
 
-    if (!currentBar.volume || currentBar.volume <= 0) {
+    if (!effectiveBar.volume || effectiveBar.volume <= 0) {
       return {
         ok: false,
         reason: `当前 K 线（${t}）成交量为 0（临时停牌或无流动性），无法成交。`,
@@ -113,7 +118,7 @@ export class SimTradingEngine {
     const { limitUp, limitDown } = this.getPriceLimits(prevClose);
 
     if (side === 'BUY' && limitUp !== null) {
-      const sealedUp = currentBar.low >= limitUp - 0.005 || (currentBar.close >= limitUp - 0.005 && currentBar.high - currentBar.low < 0.005);
+      const sealedUp = effectiveBar.low >= limitUp - 0.005 || (effectiveBar.close >= limitUp - 0.005 && effectiveBar.high - effectiveBar.low < 0.005);
       if (sealedUp) {
         return {
           ok: false,
@@ -123,7 +128,7 @@ export class SimTradingEngine {
     }
 
     if (side === 'SELL' && limitDown !== null) {
-      const sealedDown = currentBar.high <= limitDown + 0.005 || (currentBar.close <= limitDown + 0.005 && currentBar.high - currentBar.low < 0.005);
+      const sealedDown = effectiveBar.high <= limitDown + 0.005 || (effectiveBar.close <= limitDown + 0.005 && effectiveBar.high - effectiveBar.low < 0.005);
       if (sealedDown) {
         return {
           ok: false,
@@ -132,7 +137,7 @@ export class SimTradingEngine {
       }
     }
 
-    return { ok: true, limitUp, limitDown };
+    return { ok: true, limitUp, limitDown, effectiveBar, isDailyFallbackMode };
   }
 
   /**
@@ -236,16 +241,19 @@ export class SimTradingEngine {
       }
     }
 
-    // 流动性上限检查：单笔成交不得超过该根真实分时 K 线成交量的 10%
-    const maxLiquidityShares = Math.max(lot, Math.floor((currentBar.volume || 0) * 0.1));
+    const execBar = check.effectiveBar || currentBar;
+    const execFreqLabel = check.isDailyFallbackMode ? '真实日线（无分时）' : frequencyLabel;
+
+    // 流动性上限检查：单笔成交不得超过该根真实 K 线成交量的 10%
+    const maxLiquidityShares = Math.max(lot, Math.floor((execBar.volume || 0) * 0.1));
     if (qty > maxLiquidityShares) {
       return {
         ok: false,
-        error: `流动性不足：当前${frequencyLabel}成交量为 ${Math.round(currentBar.volume)} 股，单笔最大可成交上限为 10%（约 ${maxLiquidityShares} 股）。`,
+        error: `流动性不足：当前${execFreqLabel}成交量为 ${Math.round(execBar.volume)} 股，单笔最大可成交上限为 10%（约 ${maxLiquidityShares} 股）。`,
       };
     }
 
-    const { fillPrice, slippageBps, participationPct } = this.simulateFillPrice(side, currentBar, qty);
+    const { fillPrice, slippageBps, participationPct } = this.simulateFillPrice(side, execBar, qty);
     const amount = Number((fillPrice * qty).toFixed(2));
     const fees = this.calculateFees(side, amount);
 
@@ -267,11 +275,11 @@ export class SimTradingEngine {
         id: `T${this.trades.length + 1}`,
         side: 'BUY',
         date: playbackState.currentDate,
-        time: currentBar.time,
-        timestamp: `${playbackState.currentDate} ${currentBar.time}`,
+        time: execBar.time,
+        timestamp: `${playbackState.currentDate} ${execBar.time}`,
         price: fillPrice,
-        barRange: [currentBar.low, currentBar.high],
-        frequencyLabel,
+        barRange: [execBar.low, execBar.high],
+        frequencyLabel: execFreqLabel,
         shares: qty,
         amount,
         ...fees,
@@ -302,11 +310,11 @@ export class SimTradingEngine {
         id: `T${this.trades.length + 1}`,
         side: 'SELL',
         date: playbackState.currentDate,
-        time: currentBar.time,
-        timestamp: `${playbackState.currentDate} ${currentBar.time}`,
+        time: execBar.time,
+        timestamp: `${playbackState.currentDate} ${execBar.time}`,
         price: fillPrice,
-        barRange: [currentBar.low, currentBar.high],
-        frequencyLabel,
+        barRange: [execBar.low, execBar.high],
+        frequencyLabel: execFreqLabel,
         shares: qty,
         amount,
         ...fees,
