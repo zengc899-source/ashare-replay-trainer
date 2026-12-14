@@ -74,8 +74,8 @@ export class ChartViewController {
     this.showMA = true;
     this.showMACD = true;
 
-    // 历史 K 线缩放与平移状态（默认展示更长时间线：150 根日线，最高可缩放到全量 5 年 1500 根）
-    this.visibleCount = 150;
+    // 历史 K 线缩放与平移状态（默认展示 120 根日线，最高可缩放到全量 5 年 1500 根）
+    this.visibleCount = 120;
     this.panOffset = 0; // 距离最右侧的偏移根数（0=贴右）
     this.hoverX = null;
     this.hoverY = null;
@@ -95,25 +95,33 @@ export class ChartViewController {
       const rect = c.getBoundingClientRect();
       this.hoverX = e.clientX - rect.left;
       this.hoverY = e.clientY - rect.top;
-
-      if (this._isDragging && this.mode === 'kline') {
-        const dx = e.clientX - this._dragStartX;
-        const barsDelta = Math.round(dx / Math.max(4, (rect.width - 90) / this.visibleCount));
-        this.panOffset = Math.max(0, this._dragStartOffset + barsDelta);
+      if (!this._isDragging && this._lastPayload) {
+        this.render(this._lastPayload);
       }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!this._isDragging || this.mode !== 'kline') return;
+      const rect = c.getBoundingClientRect();
+      const dx = e.clientX - this._dragStartX;
+      const pxPerBar = Math.max(2, (rect.width - 90) / Math.max(10, Math.min(this.visibleCount, this._totalBarsCount || this.visibleCount)));
+      const barsDelta = Math.round(dx / pxPerBar);
+      const count = Math.min(this.visibleCount, this._totalBarsCount);
+      const maxOffset = Math.max(0, this._totalBarsCount - count);
+      this.panOffset = Math.max(0, Math.min(maxOffset, this._dragStartOffset + barsDelta));
       if (this._lastPayload) this.render(this._lastPayload);
     });
 
     c.addEventListener('mouseleave', () => {
       this.hoverX = null;
       this.hoverY = null;
-      this._isDragging = false;
       if (this.tooltipEl) this.tooltipEl.style.display = 'none';
-      if (this._lastPayload) this.render(this._lastPayload);
+      if (!this._isDragging && this._lastPayload) this.render(this._lastPayload);
     });
 
     c.addEventListener('mousedown', (e) => {
       if (this.mode !== 'kline') return;
+      e.preventDefault();
       this._isDragging = true;
       this._dragStartX = e.clientX;
       this._dragStartOffset = this.panOffset;
@@ -162,8 +170,15 @@ export class ChartViewController {
       (e) => {
         if (this.mode !== 'kline') return;
         e.preventDefault();
+        // 支持触控板双指横向滑动或按住 Shift + 滚轮左右平移时间轴
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
+          const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          const step = Math.max(2, Math.round(this.visibleCount * 0.08));
+          this.panBy(delta > 0 ? -step : step);
+          return;
+        }
         const factor = e.deltaY > 0 ? 1.18 : 0.85;
-        this.visibleCount = Math.max(20, Math.min(1500, Math.round(this.visibleCount * factor)));
+        this.visibleCount = Math.max(12, Math.min(1500, Math.round(this.visibleCount * factor)));
         if (this._lastPayload) this.render(this._lastPayload);
       },
       { passive: false }
@@ -187,10 +202,10 @@ export class ChartViewController {
   setPeriod(period) {
     this.klinePeriod = period;
     this.panOffset = 0;
-    if (period === '1Y') this.visibleCount = 30;
-    else if (period === '1M') this.visibleCount = 72;
-    else if (period === '1w') this.visibleCount = 120;
-    else this.visibleCount = 150;
+    if (period === '1Y') this.visibleCount = 10;
+    else if (period === '1M') this.visibleCount = 24;
+    else if (period === '1w') this.visibleCount = 60;
+    else this.visibleCount = 120;
     if (this._lastPayload) this.render(this._lastPayload);
   }
 

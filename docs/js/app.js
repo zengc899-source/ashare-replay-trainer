@@ -231,7 +231,10 @@ async function startTrainingSession() {
           slider.value = String(Math.round(vp.scrollRatio * 1000));
         }
         if (label) {
-          label.textContent = `${vp.startDate} ~ ${vp.endDate} (${vp.visibleBars}/${vp.totalBars}根)`;
+          label.textContent =
+            vp.maxOffset > 0
+              ? `${vp.startDate} ~ ${vp.endDate} (${vp.visibleBars}/${vp.totalBars}根)`
+              : `${vp.startDate} ~ ${vp.endDate} (全量${vp.totalBars}根，点🔍+放大可左右滑)`;
         }
       };
     }
