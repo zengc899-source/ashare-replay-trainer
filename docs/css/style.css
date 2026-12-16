@@ -819,6 +819,57 @@ body {
 .cp-q-label { font-size: 11px; color: #93c5fd; font-weight: 700; margin-bottom: 4px; }
 .cp-q-text { font-size: 14px; color: #f8fafc; font-weight: 600; line-height: 1.55; }
 
+.guided-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.guided-option-btn {
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.guided-option-btn:hover {
+  border-color: #60a5fa;
+  background: #1a2538;
+}
+.guided-option-btn.selected.opt-good {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+}
+.guided-option-btn.selected.opt-mid {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+}
+.guided-option-btn.selected.opt-warn {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.mentor-feedback-area {
+  margin-top: 10px;
+  border-radius: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  background: #0f172a;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.mentor-feedback-area.fb-good { border-left: 4px solid #38bdf8; }
+.mentor-feedback-area.fb-mid { border-left: 4px solid #f59e0b; }
+.mentor-feedback-area.fb-warn { border-left: 4px solid #ef4444; }
+.fb-body { font-size: 13px; color: #f8fafc; line-height: 1.55; }
+.fb-principle { font-size: 12px; color: #fde68a; line-height: 1.55; }
+.fb-watch { font-size: 12px; color: #93c5fd; line-height: 1.55; }
+
 .campaign-review-section { margin: 14px 0; }
 .stage-review-card {
   background: var(--surface-2);

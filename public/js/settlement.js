@@ -77,7 +77,7 @@ export function renderDayEndModalContent({
   `;
 }
 
-export function renderFullSettlementModal(containerEl, { stockMeta, stats, isFinal, dateRangeLabel, sessionNotes = '', activeCampaign = null }) {
+export function renderFullSettlementModal(containerEl, { stockMeta, stats, isFinal, dateRangeLabel, sessionNotes = '', activeCampaign = null, decisionLog = [] }) {
   const diagnostics = [];
   if (stats.totalTradesCount === 0) {
     diagnostics.push('本局全程空仓观望，零回撤但也错过了潜在波段机会。');
@@ -171,7 +171,7 @@ export function renderFullSettlementModal(containerEl, { stockMeta, stats, isFin
       <ul>${diagnostics.map((d) => `<li>${d}</li>`).join('')}</ul>
     </div>
 
-    ${isFinal && activeCampaign ? buildCampaignStageReviewHtml(activeCampaign, stats.trades) : ''}
+    ${isFinal && activeCampaign ? buildCampaignStageReviewHtml(activeCampaign, stats.trades, decisionLog) : ''}
 
     ${
       sessionNotes && sessionNotes.trim()

@@ -16,6 +16,7 @@ import {
   refreshSymbolOnline,
 } from './marketData.js';
 import {
+  bindCheckpointInteractive,
   buildCheckpointModalHtml,
   buildPreBriefingModalHtml,
   CampaignTracker,
@@ -408,6 +409,7 @@ function onPlaybackUpdate(pbState, eventType) {
       pb.pause();
       updateAllViews(pbState);
       openModal(buildCheckpointModalHtml(appState.activeCampaign, cp, getLatestMarkPrice()), (box) => {
+        bindCheckpointInteractive(box, cp, appState.campaignTracker);
         box.querySelector('[data-action="cp-decide"]')?.addEventListener('click', closeModal);
         box.querySelector('[data-action="cp-continue"]')?.addEventListener('click', () => {
           closeModal();
@@ -718,6 +720,7 @@ function openFinalSettlement(isFinal) {
       dateRangeLabel,
       sessionNotes,
       activeCampaign: appState.activeCampaign,
+      decisionLog: appState.campaignTracker?.decisionLog || [],
     });
     box.querySelector('[data-action="close-modal"]')?.addEventListener('click', () => closeModal());
     box.querySelector('[data-action="back-lobby"]')?.addEventListener('click', () => {

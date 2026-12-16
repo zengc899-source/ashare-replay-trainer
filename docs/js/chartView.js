@@ -8,7 +8,7 @@
  * 4. 资金曲线图（含买卖点标记与个股买持基准对照）
  */
 
-import { computeMA, computeMACD } from './marketData.js?v=1797414099';
+import { computeMA, computeMACD } from './marketData.js?v=1797414515';
 
 const COLORS = {
   bg: '#0d1117',

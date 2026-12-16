@@ -14,19 +14,20 @@ import {
   getVisibleDailyBars,
   getVisibleIndexBars,
   refreshSymbolOnline,
-} from './marketData.js?v=1797414099';
+} from './marketData.js?v=1797414515';
 import {
+  bindCheckpointInteractive,
   buildCheckpointModalHtml,
   buildPreBriefingModalHtml,
   CampaignTracker,
   renderCampaignCards,
-} from './campaignMode.js?v=1797414099';
-import { PlaybackController } from './playback.js?v=1797414099';
-import { EventSystem } from './eventSystem.js?v=1797414099';
-import { SimTradingEngine } from './simTrading.js?v=1797414099';
-import { ChartViewController } from './chartView.js?v=1797414099';
-import { renderDayEndModalContent, renderFullSettlementModal } from './settlement.js?v=1797414099';
-import { closeModal, openModal, renderEventFeed, renderStockLobbyGrid, renderTradesMiniLog, showToast } from './ui.js?v=1797414099';
+} from './campaignMode.js?v=1797414515';
+import { PlaybackController } from './playback.js?v=1797414515';
+import { EventSystem } from './eventSystem.js?v=1797414515';
+import { SimTradingEngine } from './simTrading.js?v=1797414515';
+import { ChartViewController } from './chartView.js?v=1797414515';
+import { renderDayEndModalContent, renderFullSettlementModal } from './settlement.js?v=1797414515';
+import { closeModal, openModal, renderEventFeed, renderStockLobbyGrid, renderTradesMiniLog, showToast } from './ui.js?v=1797414515';
 
 const HISTORY_STORAGE_KEY = 'ashare_replay_history_v1';
 
@@ -408,6 +409,7 @@ function onPlaybackUpdate(pbState, eventType) {
       pb.pause();
       updateAllViews(pbState);
       openModal(buildCheckpointModalHtml(appState.activeCampaign, cp, getLatestMarkPrice()), (box) => {
+        bindCheckpointInteractive(box, cp, appState.campaignTracker);
         box.querySelector('[data-action="cp-decide"]')?.addEventListener('click', closeModal);
         box.querySelector('[data-action="cp-continue"]')?.addEventListener('click', () => {
           closeModal();
@@ -718,6 +720,7 @@ function openFinalSettlement(isFinal) {
       dateRangeLabel,
       sessionNotes,
       activeCampaign: appState.activeCampaign,
+      decisionLog: appState.campaignTracker?.decisionLog || [],
     });
     box.querySelector('[data-action="close-modal"]')?.addEventListener('click', () => closeModal());
     box.querySelector('[data-action="back-lobby"]')?.addEventListener('click', () => {
