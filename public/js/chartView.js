@@ -136,14 +136,15 @@ export class ChartViewController {
       }
     });
 
-    // 移动端/触控板左右滑动支持（兼容 CSS 90° 强制横屏模式）
+    // 移动端/触控板左右滑动支持（兼容 CSS 90° / 270° 强制横屏模式）
     c.addEventListener(
       'touchstart',
       (e) => {
         if (this.mode !== 'kline' || e.touches.length !== 1) return;
         this._isDragging = true;
-        const rotated = document.body.classList.contains('mobile-force-landscape');
-        this._dragStartX = rotated ? e.touches[0].clientY : e.touches[0].clientX;
+        const rotCw = document.body.classList.contains('mobile-force-landscape');
+        const rotCcw = document.body.classList.contains('mobile-force-landscape-ccw');
+        this._dragStartX = rotCw || rotCcw ? e.touches[0].clientY : e.touches[0].clientX;
         this._dragStartOffset = this.panOffset;
       },
       { passive: true }
@@ -155,10 +156,13 @@ export class ChartViewController {
         if (!this._isDragging || this.mode !== 'kline' || e.touches.length !== 1) return;
         e.preventDefault();
         const rect = c.getBoundingClientRect();
-        const rotated = document.body.classList.contains('mobile-force-landscape');
+        const rotCw = document.body.classList.contains('mobile-force-landscape');
+        const rotCcw = document.body.classList.contains('mobile-force-landscape-ccw');
+        const rotated = rotCw || rotCcw;
         const curPos = rotated ? e.touches[0].clientY : e.touches[0].clientX;
         const axisLen = rotated ? rect.height : rect.width;
-        const dx = curPos - this._dragStartX;
+        const rawDx = curPos - this._dragStartX;
+        const dx = rotCcw ? -rawDx : rawDx;
         const barsDelta = Math.round(dx / Math.max(3, (axisLen - 90) / this.visibleCount));
         const count = Math.min(this.visibleCount, this._totalBarsCount);
         const maxOffset = Math.max(0, this._totalBarsCount - count);

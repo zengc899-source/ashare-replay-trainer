@@ -973,51 +973,118 @@ body {
   .right-sidebar { width: 250px; border-left: 1px solid var(--border); border-top: none; padding: 4px 6px; }
 }
 
-/* 手机强制横屏看图模式（兼容 iOS Safari / 微信浏览器等不支持锁定横屏的设备） */
-body.mobile-force-landscape {
+/* 手机强制横屏看图模式（支持 90° 右转 / 270° 左转，整个页面+弹窗+大厅全自适应） */
+body.mobile-force-landscape,
+body.mobile-force-landscape-ccw {
   overflow: hidden;
 }
-body.mobile-force-landscape .disclaimer-bar {
+body.mobile-force-landscape .disclaimer-bar,
+body.mobile-force-landscape-ccw .disclaimer-bar {
   display: none;
 }
-body.mobile-force-landscape #trainerView {
+body.mobile-force-landscape #lobbyView,
+body.mobile-force-landscape #trainerView,
+body.mobile-force-landscape #modalOverlay {
   position: fixed !important;
   top: 0;
   left: 100vw;
-  width: 100vh;
-  height: 100vw;
+  width: 100vh !important;
+  height: 100vw !important;
+  max-width: none !important;
   transform: rotate(90deg);
   transform-origin: top left;
-  z-index: 150;
   background: var(--bg);
+}
+body.mobile-force-landscape-ccw #lobbyView,
+body.mobile-force-landscape-ccw #trainerView,
+body.mobile-force-landscape-ccw #modalOverlay {
+  position: fixed !important;
+  top: 100vh;
+  left: 0;
+  width: 100vh !important;
+  height: 100vw !important;
+  max-width: none !important;
+  transform: rotate(-90deg);
+  transform-origin: top left;
+  background: var(--bg);
+}
+body.mobile-force-landscape #lobbyView,
+body.mobile-force-landscape-ccw #lobbyView {
+  overflow-y: auto;
+  padding: 12px 16px 28px;
+  z-index: 120;
+}
+body.mobile-force-landscape #trainerView,
+body.mobile-force-landscape-ccw #trainerView {
+  z-index: 150;
   overflow: hidden;
 }
-body.mobile-force-landscape .trainer-topbar {
+body.mobile-force-landscape #modalOverlay,
+body.mobile-force-landscape-ccw #modalOverlay {
+  z-index: 250;
+  background: rgba(0, 0, 0, 0.78);
+}
+body.mobile-force-landscape .trainer-topbar,
+body.mobile-force-landscape-ccw .trainer-topbar {
   padding: 4px 10px;
   gap: 6px;
 }
 body.mobile-force-landscape .meta-pill,
-body.mobile-force-landscape .shortcut-hint {
+body.mobile-force-landscape .shortcut-hint,
+body.mobile-force-landscape-ccw .meta-pill,
+body.mobile-force-landscape-ccw .shortcut-hint {
   display: none;
 }
-body.mobile-force-landscape .trainer-body {
+body.mobile-force-landscape .trainer-body,
+body.mobile-force-landscape-ccw .trainer-body {
   flex-direction: row;
   height: calc(100% - 42px);
 }
-body.mobile-force-landscape .left-workspace {
+body.mobile-force-landscape .left-workspace,
+body.mobile-force-landscape-ccw .left-workspace {
   flex: 1;
   padding: 4px 8px;
   gap: 4px;
 }
-body.mobile-force-landscape .main-chart-wrap {
+body.mobile-force-landscape .main-chart-wrap,
+body.mobile-force-landscape-ccw .main-chart-wrap {
   min-height: 180px;
 }
-body.mobile-force-landscape .index-panel {
-  height: 54px;
+body.mobile-force-landscape .index-panel,
+body.mobile-force-landscape-ccw .index-panel {
+  height: 52px;
 }
-body.mobile-force-landscape .right-sidebar {
-  width: 240px;
+body.mobile-force-landscape .right-sidebar,
+body.mobile-force-landscape-ccw .right-sidebar {
+  width: 245px;
   border-left: 1px solid var(--border);
   border-top: none;
   padding: 4px 6px;
 }
+
+/* 纯享大图表模式（隐藏右侧栏，K线铺满横屏） */
+body.layout-chart-only .right-sidebar {
+  display: none !important;
+}
+
+.settings-option-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.settings-choice {
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.settings-choice.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+}
+.settings-choice strong { display: block; font-size: 13px; margin-bottom: 2px; }
+.settings-choice span { font-size: 11px; color: var(--muted); }

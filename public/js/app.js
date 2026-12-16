@@ -31,6 +31,7 @@ import { closeModal, openModal, renderEventFeed, renderStockLobbyGrid, renderTra
 
 const HISTORY_STORAGE_KEY = 'ashare_replay_history_v1';
 const AUTH_STORAGE_KEY = 'ashare_access_unlocked_v1';
+const DISPLAY_SETTINGS_KEY = 'ashare_display_settings_v1';
 const PASS_SHA256 = '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5'; // sha256("12345")
 
 const appState = {
@@ -118,8 +119,137 @@ function setupAuthGate() {
   });
 }
 
+function loadDisplaySettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DISPLAY_SETTINGS_KEY) || '{}');
+    return {
+      orientation: raw.orientation || 'auto', // 'auto' | 'landscape_cw' | 'landscape_ccw' | 'portrait'
+      layout: raw.layout || 'side',           // 'side' | 'chart_only'
+    };
+  } catch {
+    return { orientation: 'auto', layout: 'side' };
+  }
+}
+
+async function applyDisplaySettings(settings, userTriggered = false) {
+  localStorage.setItem(DISPLAY_SETTINGS_KEY, JSON.stringify(settings));
+  document.body.classList.remove('mobile-force-landscape', 'mobile-force-landscape-ccw', 'layout-chart-only');
+
+  if (settings.layout === 'chart_only') {
+    document.body.classList.add('layout-chart-only');
+  }
+
+  const btn = $('btnMobileLandscape');
+  if (settings.orientation === 'landscape_cw' || settings.orientation === 'landscape_ccw') {
+    let lockedNative = false;
+    if (userTriggered) {
+      try {
+        if (document.documentElement.requestFullscreen && screen.orientation?.lock) {
+          await document.documentElement.requestFullscreen();
+          await screen.orientation.lock(settings.orientation === 'landscape_cw' ? 'landscape-primary' : 'landscape-secondary');
+          lockedNative = true;
+        }
+      } catch {
+        lockedNative = false;
+      }
+    }
+    if (!lockedNative) {
+      document.body.classList.add(settings.orientation === 'landscape_cw' ? 'mobile-force-landscape' : 'mobile-force-landscape-ccw');
+    }
+    if (btn) btn.textContent = '✕ 退出横屏';
+  } else {
+    if (userTriggered) {
+      try {
+        screen.orientation?.unlock?.();
+        if (settings.orientation === 'portrait' && screen.orientation?.lock) {
+          await screen.orientation.lock('portrait').catch(() => {});
+        }
+        if (document.fullscreenElement) await document.exitFullscreen();
+      } catch {
+        // ignore
+      }
+    }
+    if (btn) btn.textContent = '📱 横屏看图';
+  }
+
+  setTimeout(() => {
+    if (appState.playback) updateAllViews(appState.playback.getState());
+  }, 160);
+}
+
+function openDisplaySettingsModal() {
+  const cur = loadDisplaySettings();
+  openModal(
+    `
+    <div class="modal-header">
+      <h3>⚙️ 屏幕旋转与自适应显示设置</h3>
+      <span class="muted-text">自动保存，适配电脑 / 手机竖屏 / 手机横屏</span>
+    </div>
+
+    <div class="section-sub">一、屏幕方向模式（手机端可一键横过来并自适应）</div>
+    <div class="settings-option-grid" id="optOrientationGrid">
+      <button type="button" class="settings-choice ${cur.orientation === 'auto' ? 'active' : ''}" data-ori="auto">
+        <strong>📱 自动跟随旋转（默认）</strong>
+        <span>手机横握自动切换横屏自适应，竖握保持竖屏</span>
+      </button>
+      <button type="button" class="settings-choice ${cur.orientation === 'landscape_cw' ? 'active' : ''}" data-ori="landscape_cw">
+        <strong>🔄 强制横屏（向右转 90°）</strong>
+        <span>手机锁着竖屏也能直接横过来全屏自适应看盘</span>
+      </button>
+      <button type="button" class="settings-choice ${cur.orientation === 'landscape_ccw' ? 'active' : ''}" data-ori="landscape_ccw">
+        <strong>🔄 强制横屏（向左转 270°）</strong>
+        <span>适合习惯左手横握手机看图的方向</span>
+      </button>
+      <button type="button" class="settings-choice ${cur.orientation === 'portrait' ? 'active' : ''}" data-ori="portrait">
+        <strong>🔒 保持竖屏</strong>
+        <span>关闭强制旋转，恢复正常竖屏浏览</span>
+      </button>
+    </div>
+
+    <div class="section-sub">二、看盘页面布局模式</div>
+    <div class="settings-option-grid" id="optLayoutGrid">
+      <button type="button" class="settings-choice ${cur.layout === 'side' ? 'active' : ''}" data-lay="side">
+        <strong>📊 图表 + 交易事件双栏（默认）</strong>
+        <span>左侧 K 线图，右侧账户、买卖与事件流</span>
+      </button>
+      <button type="button" class="settings-choice ${cur.layout === 'chart_only' ? 'active' : ''}" data-lay="chart_only">
+        <strong>📈 纯享全宽大图表模式</strong>
+        <span>隐藏右侧栏，让分时与多年 K 线铺满 100% 屏幕</span>
+      </button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-primary" data-action="close-modal">完成设置</button>
+    </div>
+    `,
+    (box) => {
+      let state = { ...cur };
+      box.querySelectorAll('[data-ori]').forEach((b) => {
+        b.addEventListener('click', () => {
+          box.querySelectorAll('[data-ori]').forEach((x) => x.classList.remove('active'));
+          b.classList.add('active');
+          state.orientation = b.dataset.ori;
+          applyDisplaySettings(state, true);
+          showToast('屏幕方向已切换并保存', 'success', 2200);
+        });
+      });
+      box.querySelectorAll('[data-lay]').forEach((b) => {
+        b.addEventListener('click', () => {
+          box.querySelectorAll('[data-lay]').forEach((x) => x.classList.remove('active'));
+          b.classList.add('active');
+          state.layout = b.dataset.lay;
+          applyDisplaySettings(state, false);
+          showToast(state.layout === 'chart_only' ? '已切换纯享大图表模式' : '已恢复双栏看盘布局', 'info', 2200);
+        });
+      });
+      box.querySelector('[data-action="close-modal"]')?.addEventListener('click', closeModal);
+    }
+  );
+}
+
 async function init() {
   setupAuthGate();
+  applyDisplaySettings(loadDisplaySettings(), false);
   bindStaticEvents();
   await loadLobby();
 }
@@ -824,57 +954,26 @@ function bindStaticEvents() {
     }
   });
 
+  $('btnDisplaySettingsLobby')?.addEventListener('click', openDisplaySettingsModal);
+  $('btnDisplaySettingsTrainer')?.addEventListener('click', openDisplaySettingsModal);
+
   $('btnBackLobby').addEventListener('click', () => {
-    if (document.body.classList.contains('mobile-force-landscape')) {
-      document.body.classList.remove('mobile-force-landscape');
-      if ($('btnMobileLandscape')) $('btnMobileLandscape').textContent = '📱 横屏看图';
-    }
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
-    }
     returnToLobby();
   });
 
-  // 手机横屏看图切换（优先尝试原生全屏横屏锁定，iOS/微信自动降级为 CSS 90° 强制横屏）
+  // 快捷「📱 横屏看图」按钮（与屏幕设置同步）
   $('btnMobileLandscape')?.addEventListener('click', async () => {
-    const btn = $('btnMobileLandscape');
-    const isCssLandscape = document.body.classList.contains('mobile-force-landscape');
-    const isNativeFs = Boolean(document.fullscreenElement);
+    const cur = loadDisplaySettings();
+    const isLandscape =
+      cur.orientation === 'landscape_cw' ||
+      cur.orientation === 'landscape_ccw' ||
+      document.body.classList.contains('mobile-force-landscape') ||
+      document.body.classList.contains('mobile-force-landscape-ccw') ||
+      Boolean(document.fullscreenElement);
 
-    if (isCssLandscape || isNativeFs) {
-      document.body.classList.remove('mobile-force-landscape');
-      try {
-        screen.orientation?.unlock?.();
-        if (document.fullscreenElement) await document.exitFullscreen();
-      } catch {
-        // ignore
-      }
-      if (btn) btn.textContent = '📱 横屏看图';
-      setTimeout(() => {
-        if (appState.playback) updateAllViews(appState.playback.getState());
-      }, 120);
-      return;
-    }
-
-    let lockedNative = false;
-    try {
-      if (document.documentElement.requestFullscreen && screen.orientation?.lock) {
-        await document.documentElement.requestFullscreen();
-        await screen.orientation.lock('landscape');
-        lockedNative = true;
-      }
-    } catch {
-      lockedNative = false;
-    }
-
-    if (!lockedNative) {
-      document.body.classList.add('mobile-force-landscape');
-    }
-    if (btn) btn.textContent = '✕ 退出横屏';
-    showToast('已切换横屏看盘模式（可随时点击右上角「✕ 退出横屏」恢复）', 'info', 3000);
-    setTimeout(() => {
-      if (appState.playback) updateAllViews(appState.playback.getState());
-    }, 150);
+    const next = { ...cur, orientation: isLandscape ? 'auto' : 'landscape_cw' };
+    await applyDisplaySettings(next, true);
+    showToast(next.orientation === 'auto' ? '已恢复自动方向' : '已切换横屏自适应（可在「⚙️ 屏幕设置」调整左右旋转方向）', 'info', 3000);
   });
 
   window.addEventListener('orientationchange', () => {
