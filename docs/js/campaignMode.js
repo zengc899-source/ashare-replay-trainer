@@ -7,6 +7,104 @@
  * 4. 在最终结算报告中生成「引导式决策思维成绩单」+「四阶段操作 vs 机构逻辑对照」。
  */
 
+import { computeMA, computeMACD } from './marketData.js?v=1797415708';
+
+/**
+ * 纯因果实时日线结构教练分析（仅使用截至当前时刻的 visibleDailyBars，绝不剧透未来）。
+ * 从「均线趋势、偏离乖离率、量比、MACD动量」4个维度给出大白话买入评估教学。
+ */
+export function analyzeDailyStructure(visibleDailyBars) {
+  if (!visibleDailyBars || visibleDailyBars.length < 20) {
+    return null;
+  }
+  const n = visibleDailyBars.length;
+  const last = visibleDailyBars[n - 1];
+  const prev = visibleDailyBars[n - 2];
+  const ma = computeMA(visibleDailyBars, [5, 10, 20, 60]);
+  const macd = computeMACD(visibleDailyBars);
+
+  const ma5 = ma[5][n - 1];
+  const ma20 = ma[20][n - 1];
+  const ma60 = ma[60][n - 1];
+  const dif = macd.dif[n - 1];
+  const dea = macd.dea[n - 1];
+  const hist = macd.hist[n - 1];
+
+  // 近 5 日均量（不含今日进行中，或取前 5 日）
+  const volSlice = visibleDailyBars.slice(Math.max(0, n - 6), n - 1);
+  const avgVol5 = volSlice.length ? volSlice.reduce((a, b) => a + (b.volume || 0), 0) / volSlice.length : 0;
+  const volRatio = avgVol5 > 0 ? Number((last.volume / avgVol5).toFixed(2)) : 1;
+
+  const bias20 = ma20 ? Number((((last.close - ma20) / ma20) * 100).toFixed(2)) : 0;
+  const dayChg = prev && prev.close ? Number((((last.close - prev.close) / prev.close) * 100).toFixed(2)) : 0;
+
+  // 1. 趋势结构判断
+  let trendLabel = '均线震荡交织';
+  let trendLevel = 'neutral';
+  if (ma5 && ma20 && ma60) {
+    if (last.close > ma5 && ma5 > ma20 && ma20 > ma60) {
+      trendLabel = '标准多头排列（强势趋势）';
+      trendLevel = 'bull';
+    } else if (last.close < ma5 && ma5 < ma20 && ma20 < ma60) {
+      trendLabel = '空头排列压制（弱势下跌）';
+      trendLevel = 'bear';
+    } else if (last.close >= ma20 && last.close >= ma60) {
+      trendLabel = '站上 20/60 日线（偏强震荡）';
+      trendLevel = 'bull';
+    } else if (last.close < ma20 && last.close >= ma60) {
+      trendLabel = '跌破 20 日线回踩 60 日线';
+      trendLevel = 'neutral';
+    } else {
+      trendLabel = '位于 60 日生命线下方（偏弱）';
+      trendLevel = 'bear';
+    }
+  }
+
+  // 2. 量能解读
+  let volLabel = `量比 ${volRatio}x（平量）`;
+  if (volRatio >= 2.0) volLabel = `量比 ${volRatio}x（显著放量/资金异动）`;
+  else if (volRatio >= 1.35) volLabel = `量比 ${volRatio}x（温和放量）`;
+  else if (volRatio <= 0.7) volLabel = `量比 ${volRatio}x（明显缩量/观望）`;
+
+  // 3. MACD 动量
+  let macdLabel = 'MACD 走平';
+  if (dif !== null && dea !== null) {
+    if (dif > dea && dif > 0) macdLabel = 'MACD 水上多头（动量强）';
+    else if (dif > dea && dif <= 0) macdLabel = 'MACD 水下金叉（反弹修复）';
+    else if (dif <= dea && dif > 0) macdLabel = 'MACD 高位死叉（防回撤）';
+    else macdLabel = 'MACD 水下空头（弱势）';
+  }
+
+  // 4. 综合「该不该买」教学提示（纯客观技术结构，绝非荐股）
+  let advice = '当前处于震荡整理区，建议结合基本面事件与箱体上下沿耐心等待明确放量方向。';
+  if (bias20 >= 12) {
+    advice = `⚠️ 现价高于 20 日均线 +${bias20}%，短期乖离率偏大！此时追买赔率偏低，容易买在短期情绪高点，更适合等待回踩均线或分批止盈。`;
+  } else if (trendLevel === 'bull' && volRatio >= 1.35 && dayChg > 0 && bias20 >= 0 && bias20 <= 8) {
+    advice = `✅ 日线趋势偏强 + 放量上攻 + 偏离 20 日线仅 +${bias20}%（位置尚未过度透支），属于较典型的右侧顺势观察区，可结合事件逻辑评估是否分批参与。`;
+  } else if (trendLevel === 'bull' && bias20 >= -2 && bias20 <= 2.5 && volRatio <= 0.9) {
+    advice = `💡 多头格局下缩量回踩 20 日均线（偏离 ${bias20}%），属于经典“趋势回踩测试支撑”位置，重点观察明日能否放量企稳。`;
+  } else if (trendLevel === 'bear' && bias20 <= -8) {
+    advice = `🧭 股价显著低于 20 日线（${bias20}%），处于超跌弱势区：切忌下跌放量中盲目接飞刀，耐心等待缩量止跌 + 阳线站回 5/20 日线再评估左侧/右侧机会。`;
+  } else if (trendLevel === 'bear') {
+    advice = `🛡️ 日线均线呈空头压制（偏离 MA20 ${bias20}%），弱势环境下管住手、轻仓观望往往比频繁抄底胜率更高。`;
+  }
+
+  return {
+    date: last.date,
+    close: last.close,
+    ma5,
+    ma20,
+    ma60,
+    bias20,
+    volRatio,
+    trendLabel,
+    trendLevel,
+    volLabel,
+    macdLabel,
+    advice,
+  };
+}
+
 export class CampaignTracker {
   constructor(campaign) {
     this.campaign = campaign;
@@ -113,6 +211,26 @@ export function buildPreBriefingModalHtml(campaign, isInSession = false) {
           .join('')}
       </div>
     </div>
+
+    ${
+      b.dailyStructure
+        ? `<div class="dossier-block">
+             <div class="section-sub">二(续)、开局日线技术结构与关键支撑/压力位（真实前复权价 · 绝无剧透）</div>
+             <p class="dossier-text" style="margin-bottom:8px;">${b.dailyStructure.summary}</p>
+             <div class="summary-grid">
+               ${b.dailyStructure.keyLevels
+                 .map(
+                   (lv) => `
+                 <div class="stat-box">
+                   <div class="stat-label">${lv.label}</div>
+                   <div class="dossier-val">${lv.value}</div>
+                 </div>`
+                 )
+                 .join('')}
+             </div>
+           </div>`
+        : ''
+    }
 
     <div class="dossier-two-col">
       <div class="dossier-col bull-col">

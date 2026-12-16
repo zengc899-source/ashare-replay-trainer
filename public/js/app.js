@@ -16,6 +16,7 @@ import {
   refreshSymbolOnline,
 } from './marketData.js';
 import {
+  analyzeDailyStructure,
   bindCheckpointInteractive,
   buildCheckpointModalHtml,
   buildPreBriefingModalHtml,
@@ -350,8 +351,12 @@ async function startCampaignSession(campaign) {
       };
     }
 
-    const startHasIntraday = Boolean(stockData.intradayByDate && stockData.intradayByDate[daily[startIdx].date]?.length);
-    appState.chart.setMode(startHasIntraday ? 'intraday' : 'kline');
+    // 重点专题默认直接进入「多年 K 线总览（日线）」，方便结合日线均线/量价/事件做深度「该不该买」学习（随时可切当日分时）
+    appState.chart.setMode('kline');
+    appState.chart.setPeriod('1d');
+    document.querySelectorAll('[data-period]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.period === '1d');
+    });
 
     appState.playback.onChange((pbState, eventType) => {
       onPlaybackUpdate(pbState, eventType);
@@ -546,8 +551,12 @@ async function startTrainingSession() {
       };
     }
     // 若起始交易日有本地真实分时则默认打开分时折线，否则自动切到多年 K 线视图
-    const startHasIntraday = Boolean(stockData.intradayByDate && stockData.intradayByDate[daily[startIdx].date]?.length);
-    appState.chart.setMode(startHasIntraday ? 'intraday' : 'kline');
+    // 重点专题默认直接进入「多年 K 线总览（日线）」，方便结合日线均线/量价/事件做深度「该不该买」学习（随时可切当日分时）
+    appState.chart.setMode('kline');
+    appState.chart.setPeriod('1d');
+    document.querySelectorAll('[data-period]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.period === '1d');
+    });
 
     appState.playback.onChange((pbState, eventType) => {
       onPlaybackUpdate(pbState, eventType);
@@ -725,6 +734,31 @@ function updateAllViews(pbState) {
     indexBars: visibleIndexBars,
     indexMeta: appState.indexData,
   });
+
+  // 5.5 实时日线结构看盘教练条（严格基于截至当前时刻的 visibleDailyBars，绝不剧透未来）
+  const coachBar = $('dailyCoachBar');
+  if (coachBar) {
+    if (chart.mode === 'kline' || appState.activeCampaign) {
+      const diag = analyzeDailyStructure(visibleDailyBars);
+      if (diag) {
+        coachBar.style.display = 'flex';
+        coachBar.innerHTML = `
+          <div class="coach-pills-row">
+            <strong style="color:#38bdf8;">📐 日线结构实时解读 (${diag.date})</strong>
+            <span class="coach-pill ${diag.trendLevel}">${diag.trendLabel}</span>
+            <span class="coach-pill">MA20乖离 ${diag.bias20 >= 0 ? '+' : ''}${diag.bias20}%</span>
+            <span class="coach-pill">${diag.volLabel}</span>
+            <span class="coach-pill">${diag.macdLabel}</span>
+          </div>
+          <div class="coach-advice-line">${diag.advice}</div>
+        `;
+      } else {
+        coachBar.style.display = 'none';
+      }
+    } else {
+      coachBar.style.display = 'none';
+    }
+  }
 
   // 6. 账户与持仓面板
   const acc = trading.getAccountSummary(markPrice);

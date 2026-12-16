@@ -5,8 +5,8 @@
  * 2. 阶段总结与最终结算全量复盘：展示每笔交易、胜率、盈亏比、资金曲线、最大回撤与纪律复盘建议。
  */
 
-import { renderEquityCurveCanvas } from './chartView.js?v=1797415450';
-import { buildCampaignStageReviewHtml } from './campaignMode.js?v=1797415450';
+import { renderEquityCurveCanvas } from './chartView.js?v=1797415708';
+import { buildCampaignStageReviewHtml } from './campaignMode.js?v=1797415708';
 
 function clsPnl(v) {
   if (v > 0) return 'text-up';
