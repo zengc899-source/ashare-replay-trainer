@@ -382,6 +382,16 @@ STOCK_POOL = [
         "lotSize": 100,
         "description": "国产高端计算与智算中心龙头，信创与AI算力双题材核心。",
     },
+    {
+        "code": "sh.600150",
+        "symbol": "600150.SH",
+        "name": "中国船舶",
+        "board": "沪市主板",
+        "industry": "船舶制造/央企重组",
+        "limitPct": 0.10,
+        "lotSize": 100,
+        "description": "全球造船行业龙头，兼具船舶大周期业绩爆发与“南北船”千亿央企重组经典战役。",
+    },
 ]
 
 STOCK_MAP = {s["code"]: s for s in STOCK_POOL}

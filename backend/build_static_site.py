@@ -11,6 +11,7 @@ from pathlib import Path
 from .cache_manager import get_index_summary_list, get_stock_summary_list, load_index_cache, load_stock_cache
 from .config import BASE_DIR, DATA_SOURCE, INDEX_MAP, PUBLIC_DIR, STOCK_MAP
 from .events_catalog import get_events_for_stock
+from .campaigns_catalog import get_campaigns_list
 
 DIST_DIR = BASE_DIR / "dist_web"
 
@@ -51,6 +52,12 @@ def build() -> None:
     }
     (static_data_dir / "stocks.json").write_text(
         json.dumps(stocks_payload, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+
+    # 1.5 导出沉浸式深度复盘专题库
+    (static_data_dir / "campaigns.json").write_text(
+        json.dumps({"campaigns": get_campaigns_list()}, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
 

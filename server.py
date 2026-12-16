@@ -37,6 +37,7 @@ from backend.data_sources import (
     fetch_stock_intraday_range,
 )
 from backend.events_catalog import get_events_for_stock
+from backend.campaigns_catalog import get_campaigns_list
 
 # 确保 .js / .css / .mjs MIME 类型正确
 mimetypes.add_type("application/javascript; charset=utf-8", ".js")
@@ -142,6 +143,10 @@ class ReplayHTTPHandler(BaseHTTPRequestHandler):
                 )
                 return
             self._send_json(cached)
+            return
+
+        if path == "/api/campaigns":
+            self._send_json({"campaigns": get_campaigns_list()})
             return
 
         if path.startswith("/api/events/"):

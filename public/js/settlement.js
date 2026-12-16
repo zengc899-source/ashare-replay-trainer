@@ -6,6 +6,7 @@
  */
 
 import { renderEquityCurveCanvas } from './chartView.js';
+import { buildCampaignStageReviewHtml } from './campaignMode.js';
 
 function clsPnl(v) {
   if (v > 0) return 'text-up';
@@ -76,7 +77,7 @@ export function renderDayEndModalContent({
   `;
 }
 
-export function renderFullSettlementModal(containerEl, { stockMeta, stats, isFinal, dateRangeLabel, sessionNotes = '' }) {
+export function renderFullSettlementModal(containerEl, { stockMeta, stats, isFinal, dateRangeLabel, sessionNotes = '', activeCampaign = null }) {
   const diagnostics = [];
   if (stats.totalTradesCount === 0) {
     diagnostics.push('本局全程空仓观望，零回撤但也错过了潜在波段机会。');
@@ -169,6 +170,8 @@ export function renderFullSettlementModal(containerEl, { stockMeta, stats, isFin
       <div class="section-sub">复盘诊断</div>
       <ul>${diagnostics.map((d) => `<li>${d}</li>`).join('')}</ul>
     </div>
+
+    ${isFinal && activeCampaign ? buildCampaignStageReviewHtml(activeCampaign, stats.trades) : ''}
 
     ${
       sessionNotes && sessionNotes.trim()

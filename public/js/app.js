@@ -5,6 +5,7 @@
 
 import {
   aggregatePeriodBars,
+  fetchCampaignsList,
   fetchEventsData,
   fetchIndexData,
   fetchIntradayRangeOnline,
@@ -14,6 +15,12 @@ import {
   getVisibleIndexBars,
   refreshSymbolOnline,
 } from './marketData.js';
+import {
+  buildCheckpointModalHtml,
+  buildPreBriefingModalHtml,
+  CampaignTracker,
+  renderCampaignCards,
+} from './campaignMode.js';
 import { PlaybackController } from './playback.js';
 import { EventSystem } from './eventSystem.js';
 import { SimTradingEngine } from './simTrading.js';
@@ -26,6 +33,9 @@ const HISTORY_STORAGE_KEY = 'ashare_replay_history_v1';
 const appState = {
   stocksList: [],
   indicesList: [],
+  campaignsList: [],
+  activeCampaign: null,
+  campaignTracker: null,
   selectedCode: null,
   lobbySearch: '',
   lobbyFilter: 'all',
@@ -49,9 +59,10 @@ async function init() {
 
 async function loadLobby() {
   try {
-    const data = await fetchStockList();
+    const [data, campData] = await Promise.all([fetchStockList(), fetchCampaignsList()]);
     appState.stocksList = data.stocks || [];
     appState.indicesList = data.indices || [];
+    appState.campaignsList = campData.campaigns || [];
 
     // 默认选中第一只已有缓存的股票
     if (!appState.selectedCode) {
@@ -59,9 +70,104 @@ async function loadLobby() {
       appState.selectedCode = cachedOne ? cachedOne.code : appState.stocksList[0]?.code || null;
     }
 
+    renderCampaignCards($('campaignsGrid'), appState.campaignsList, (campaign) => {
+      openCampaignBriefingModal(campaign, false);
+    });
     renderLobby();
   } catch (err) {
     showToast(`加载股票池失败：${err.message}`, 'error', 5000);
+  }
+}
+
+function openCampaignBriefingModal(campaign, isInSession = false) {
+  openModal(buildPreBriefingModalHtml(campaign, isInSession), (box) => {
+    box.querySelector('[data-action="close-modal"]')?.addEventListener('click', closeModal);
+    box.querySelector('[data-action="launch-campaign"]')?.addEventListener('click', () => {
+      closeModal();
+      startCampaignSession(campaign);
+    });
+  });
+}
+
+async function startCampaignSession(campaign) {
+  const capital = Math.max(10000, Number($('inputInitialCapital')?.value) || campaign.recommendedCapital || 200000);
+  showToast(`正在加载沉浸专题：${campaign.name} (${campaign.startDate} ~ ${campaign.endDate})...`, 'info', 3000);
+  try {
+    const [stockData, eventsRes] = await Promise.all([fetchStockData(campaign.code), fetchEventsData(campaign.code)]);
+    let indexData = null;
+    try {
+      indexData = await fetchIndexData('sh.000001');
+    } catch {
+      // ignore
+    }
+
+    const daily = stockData.daily || [];
+    const startIdx = Math.max(0, daily.findIndex((d) => d.date >= campaign.startDate));
+    let endIdx = daily.findIndex((d) => d.date >= campaign.endDate);
+    if (endIdx < 0) endIdx = daily.length - 1;
+
+    if (appState.playback) appState.playback.destroy();
+
+    appState.activeCampaign = campaign;
+    appState.campaignTracker = new CampaignTracker(campaign);
+    appState.stockData = stockData;
+    appState.indexData = indexData;
+    appState.playback = new PlaybackController(stockData, {
+      startDateIndex: startIdx,
+      endDateIndex: endIdx,
+    });
+
+    // 合并专题专属高密度事件 + 通用事件（去重）
+    const mergedEventsMap = new Map();
+    for (const e of eventsRes.events || []) mergedEventsMap.set(e.id, e);
+    for (const e of campaign.campaignEvents || []) mergedEventsMap.set(e.id, e);
+    appState.events = new EventSystem(Array.from(mergedEventsMap.values()), daily[startIdx].date);
+
+    appState.trading = new SimTradingEngine(stockData, { initialCapital: capital });
+    appState.trading.onNewTradingDay(daily[startIdx].date);
+    appState.startStockPrice = daily[startIdx].preclose || daily[startIdx].open;
+    appState.guardTriggeredSide = null;
+    if ($('inputTakeProfit')) $('inputTakeProfit').value = '';
+    if ($('inputStopLoss')) $('inputStopLoss').value = '';
+    if ($('sessionNotesInput')) $('sessionNotesInput').value = '';
+
+    if (!appState.chart) {
+      appState.chart = new ChartViewController({
+        mainCanvas: $('mainChartCanvas'),
+        indexCanvas: $('indexMiniCanvas'),
+        tooltipEl: $('chartTooltip'),
+      });
+      appState.chart.onViewportChange = (vp) => {
+        const slider = $('klineScrollSlider');
+        const label = $('klineRangeLabel');
+        if (slider) {
+          slider.disabled = vp.maxOffset <= 0;
+          slider.value = String(Math.round(vp.scrollRatio * 1000));
+        }
+        if (label) {
+          label.textContent =
+            vp.maxOffset > 0
+              ? `${vp.startDate} ~ ${vp.endDate} (${vp.visibleBars}/${vp.totalBars}根)`
+              : `${vp.startDate} ~ ${vp.endDate} (全量${vp.totalBars}根，点🔍+放大可左右滑)`;
+        }
+      };
+    }
+
+    const startHasIntraday = Boolean(stockData.intradayByDate && stockData.intradayByDate[daily[startIdx].date]?.length);
+    appState.chart.setMode(startHasIntraday ? 'intraday' : 'kline');
+
+    appState.playback.onChange((pbState, eventType) => {
+      onPlaybackUpdate(pbState, eventType);
+    });
+
+    $('lobbyView').style.display = 'none';
+    $('trainerView').style.display = 'flex';
+    if ($('btnViewCampaignBriefing')) $('btnViewCampaignBriefing').style.display = 'inline-flex';
+
+    onPlaybackUpdate(appState.playback.getState(), 'init');
+    showToast(`🔥 已进入专题实战：${campaign.title}！关键拐点将自动暂停弹出决策思考卡。`, 'success', 5500);
+  } catch (err) {
+    showToast(`启动专题失败：${err.message}`, 'error', 5000);
   }
 }
 
@@ -202,6 +308,10 @@ async function startTrainingSession() {
 
     if (appState.playback) appState.playback.destroy();
 
+    appState.activeCampaign = null;
+    appState.campaignTracker = null;
+    if ($('btnViewCampaignBriefing')) $('btnViewCampaignBriefing').style.display = 'none';
+
     appState.stockData = stockData;
     appState.indexData = indexData;
     appState.playback = new PlaybackController(stockData, {
@@ -289,6 +399,23 @@ function onPlaybackUpdate(pbState, eventType) {
   for (const ev of newly) {
     const tType = ev.isRumor ? 'warning' : ev.category === '利好' ? 'success' : ev.category === '利空' ? 'error' : 'info';
     showToast(`【${ev.category} · ${ev.publishTime}】${ev.title}`, tType, 5500);
+  }
+
+  // 专题模式：检查是否触发关键拐点决策思考卡（严格按时间触发，自动暂停）
+  if (appState.campaignTracker && pbState.isAtFrontier && (eventType === 'init' || eventType === 'new_day' || eventType === 'tick')) {
+    const cp = appState.campaignTracker.checkCheckpoint(pbState.currentDate, curTime, pbState.dayPhase);
+    if (cp) {
+      pb.pause();
+      updateAllViews(pbState);
+      openModal(buildCheckpointModalHtml(appState.activeCampaign, cp, getLatestMarkPrice()), (box) => {
+        box.querySelector('[data-action="cp-decide"]')?.addEventListener('click', closeModal);
+        box.querySelector('[data-action="cp-continue"]')?.addEventListener('click', () => {
+          closeModal();
+          pb.play();
+        });
+      });
+      return;
+    }
   }
 
   // 若当日收盘，记录收盘资产并弹出「进入第二天」弹窗
@@ -590,6 +717,7 @@ function openFinalSettlement(isFinal) {
       isFinal,
       dateRangeLabel,
       sessionNotes,
+      activeCampaign: appState.activeCampaign,
     });
     box.querySelector('[data-action="close-modal"]')?.addEventListener('click', () => closeModal());
     box.querySelector('[data-action="back-lobby"]')?.addEventListener('click', () => {
@@ -628,6 +756,12 @@ function bindStaticEvents() {
   });
 
   $('btnBackLobby').addEventListener('click', returnToLobby);
+  $('btnViewCampaignBriefing')?.addEventListener('click', () => {
+    if (appState.activeCampaign) {
+      appState.playback?.pause();
+      openCampaignBriefingModal(appState.activeCampaign, true);
+    }
+  });
   $('btnOpenStageSummary').addEventListener('click', () => openFinalSettlement(false));
   $('btnEndSession').addEventListener('click', () => openFinalSettlement(true));
 

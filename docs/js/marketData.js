@@ -74,6 +74,26 @@ export async function fetchEventsData(code) {
   return data;
 }
 
+export async function fetchCampaignsList() {
+  if (_staticMode) {
+    const res = await fetch('./static_data/campaigns.json');
+    if (!res.ok) return { campaigns: [] };
+    return res.json();
+  }
+  try {
+    const res = await fetch('/api/campaigns');
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.includes('application/json')) {
+      return res.json();
+    }
+  } catch {
+    // fallback
+  }
+  const res = await fetch('./static_data/campaigns.json');
+  if (!res.ok) return { campaigns: [] };
+  return res.json();
+}
+
 export async function refreshSymbolOnline(code, kind = 'stock') {
   if (_staticMode) {
     throw new Error('当前为公开网页版（已内置 32 只股票 5 年日线 + 近 5 个月真实 5 分钟 K 线）；如需自行联网更新最新交易日，请使用本地客户端版本或由站长统一更新发布。');
