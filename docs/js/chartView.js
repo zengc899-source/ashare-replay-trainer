@@ -8,7 +8,7 @@
  * 4. 资金曲线图（含买卖点标记与个股买持基准对照）
  */
 
-import { computeMA, computeMACD } from './marketData.js?v=1797415043';
+import { computeMA, computeMACD } from './marketData.js?v=1797415301';
 
 const COLORS = {
   bg: '#0d1117',
@@ -39,8 +39,9 @@ const COLORS = {
 function setupHiDPI(canvas) {
   const rect = canvas.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.max(300, Math.floor(rect.width));
-  const h = Math.max(160, Math.floor(rect.height));
+  // 使用 clientWidth/clientHeight 以兼容手机 CSS 90° 强制横屏旋转后的真实画布宽高
+  const w = Math.max(280, Math.floor(canvas.clientWidth || rect.width));
+  const h = Math.max(50, Math.floor(canvas.clientHeight || rect.height));
   if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
     canvas.width = Math.floor(w * dpr);
     canvas.height = Math.floor(h * dpr);
@@ -135,13 +136,14 @@ export class ChartViewController {
       }
     });
 
-    // 移动端/触控板左右滑动支持
+    // 移动端/触控板左右滑动支持（兼容 CSS 90° 强制横屏模式）
     c.addEventListener(
       'touchstart',
       (e) => {
         if (this.mode !== 'kline' || e.touches.length !== 1) return;
         this._isDragging = true;
-        this._dragStartX = e.touches[0].clientX;
+        const rotated = document.body.classList.contains('mobile-force-landscape');
+        this._dragStartX = rotated ? e.touches[0].clientY : e.touches[0].clientX;
         this._dragStartOffset = this.panOffset;
       },
       { passive: true }
@@ -153,9 +155,14 @@ export class ChartViewController {
         if (!this._isDragging || this.mode !== 'kline' || e.touches.length !== 1) return;
         e.preventDefault();
         const rect = c.getBoundingClientRect();
-        const dx = e.touches[0].clientX - this._dragStartX;
-        const barsDelta = Math.round(dx / Math.max(3, (rect.width - 90) / this.visibleCount));
-        this.panOffset = Math.max(0, this._dragStartOffset + barsDelta);
+        const rotated = document.body.classList.contains('mobile-force-landscape');
+        const curPos = rotated ? e.touches[0].clientY : e.touches[0].clientX;
+        const axisLen = rotated ? rect.height : rect.width;
+        const dx = curPos - this._dragStartX;
+        const barsDelta = Math.round(dx / Math.max(3, (axisLen - 90) / this.visibleCount));
+        const count = Math.min(this.visibleCount, this._totalBarsCount);
+        const maxOffset = Math.max(0, this._totalBarsCount - count);
+        this.panOffset = Math.max(0, Math.min(maxOffset, this._dragStartOffset + barsDelta));
         if (this._lastPayload) this.render(this._lastPayload);
       },
       { passive: false }

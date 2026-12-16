@@ -824,7 +824,64 @@ function bindStaticEvents() {
     }
   });
 
-  $('btnBackLobby').addEventListener('click', returnToLobby);
+  $('btnBackLobby').addEventListener('click', () => {
+    if (document.body.classList.contains('mobile-force-landscape')) {
+      document.body.classList.remove('mobile-force-landscape');
+      if ($('btnMobileLandscape')) $('btnMobileLandscape').textContent = '📱 横屏看图';
+    }
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+    returnToLobby();
+  });
+
+  // 手机横屏看图切换（优先尝试原生全屏横屏锁定，iOS/微信自动降级为 CSS 90° 强制横屏）
+  $('btnMobileLandscape')?.addEventListener('click', async () => {
+    const btn = $('btnMobileLandscape');
+    const isCssLandscape = document.body.classList.contains('mobile-force-landscape');
+    const isNativeFs = Boolean(document.fullscreenElement);
+
+    if (isCssLandscape || isNativeFs) {
+      document.body.classList.remove('mobile-force-landscape');
+      try {
+        screen.orientation?.unlock?.();
+        if (document.fullscreenElement) await document.exitFullscreen();
+      } catch {
+        // ignore
+      }
+      if (btn) btn.textContent = '📱 横屏看图';
+      setTimeout(() => {
+        if (appState.playback) updateAllViews(appState.playback.getState());
+      }, 120);
+      return;
+    }
+
+    let lockedNative = false;
+    try {
+      if (document.documentElement.requestFullscreen && screen.orientation?.lock) {
+        await document.documentElement.requestFullscreen();
+        await screen.orientation.lock('landscape');
+        lockedNative = true;
+      }
+    } catch {
+      lockedNative = false;
+    }
+
+    if (!lockedNative) {
+      document.body.classList.add('mobile-force-landscape');
+    }
+    if (btn) btn.textContent = '✕ 退出横屏';
+    showToast('已切换横屏看盘模式（可随时点击右上角「✕ 退出横屏」恢复）', 'info', 3000);
+    setTimeout(() => {
+      if (appState.playback) updateAllViews(appState.playback.getState());
+    }, 150);
+  });
+
+  window.addEventListener('orientationchange', () => {
+    setTimeout(() => {
+      if (appState.playback) updateAllViews(appState.playback.getState());
+    }, 200);
+  });
   $('btnViewCampaignBriefing')?.addEventListener('click', () => {
     if (appState.activeCampaign) {
       appState.playback?.pause();

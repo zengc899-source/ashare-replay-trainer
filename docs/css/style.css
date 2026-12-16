@@ -957,3 +957,67 @@ body {
   .right-sidebar { width: 100%; border-left: none; border-top: 1px solid var(--border); }
   .main-chart-wrap { min-height: 360px; }
 }
+
+/* 手机原生横屏握持自适应（高屏占比看图） */
+@media (max-height: 540px) and (orientation: landscape) {
+  .disclaimer-bar { padding: 2px 8px; font-size: 10px; }
+  .trainer-shell { height: calc(100vh - 22px); overflow: hidden; }
+  .trainer-topbar { padding: 4px 10px; gap: 6px; }
+  .id-name { font-size: 13px; }
+  .live-price { font-size: 14px; }
+  .meta-pill, .shortcut-hint { display: none; }
+  .trainer-body { flex-direction: row; }
+  .left-workspace { padding: 4px 6px; gap: 4px; }
+  .main-chart-wrap { min-height: 180px; }
+  .index-panel { height: 58px; }
+  .right-sidebar { width: 250px; border-left: 1px solid var(--border); border-top: none; padding: 4px 6px; }
+}
+
+/* 手机强制横屏看图模式（兼容 iOS Safari / 微信浏览器等不支持锁定横屏的设备） */
+body.mobile-force-landscape {
+  overflow: hidden;
+}
+body.mobile-force-landscape .disclaimer-bar {
+  display: none;
+}
+body.mobile-force-landscape #trainerView {
+  position: fixed !important;
+  top: 0;
+  left: 100vw;
+  width: 100vh;
+  height: 100vw;
+  transform: rotate(90deg);
+  transform-origin: top left;
+  z-index: 150;
+  background: var(--bg);
+  overflow: hidden;
+}
+body.mobile-force-landscape .trainer-topbar {
+  padding: 4px 10px;
+  gap: 6px;
+}
+body.mobile-force-landscape .meta-pill,
+body.mobile-force-landscape .shortcut-hint {
+  display: none;
+}
+body.mobile-force-landscape .trainer-body {
+  flex-direction: row;
+  height: calc(100% - 42px);
+}
+body.mobile-force-landscape .left-workspace {
+  flex: 1;
+  padding: 4px 8px;
+  gap: 4px;
+}
+body.mobile-force-landscape .main-chart-wrap {
+  min-height: 180px;
+}
+body.mobile-force-landscape .index-panel {
+  height: 54px;
+}
+body.mobile-force-landscape .right-sidebar {
+  width: 240px;
+  border-left: 1px solid var(--border);
+  border-top: none;
+  padding: 4px 6px;
+}
