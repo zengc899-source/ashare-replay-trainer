@@ -4,9 +4,25 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>A股明牌极速复盘训练场 · 纯模拟历史回放</title>
-  <link rel="stylesheet" href="./css/style.css?v=1797414515" />
+  <link rel="stylesheet" href="./css/style.css?v=1797415043" />
 </head>
 <body>
+  <!-- 访问密码门禁遮罩 -->
+  <div id="authGateOverlay" class="auth-gate-overlay">
+    <div class="auth-gate-card">
+      <div class="auth-gate-icon">🔒</div>
+      <h2>A股明牌极速复盘训练场</h2>
+      <p class="muted-text" style="margin-bottom:16px;">请输入访问密码进入复盘训练系统</p>
+      <input id="authPasswordInput" type="password" class="auth-input" placeholder="请输入访问密码..." autocomplete="off" />
+      <label class="auth-remember">
+        <input id="authRememberChk" type="checkbox" checked /> 记住本设备（下次免输入）
+      </label>
+      <div id="authErrorMsg" class="auth-error" style="display:none;"></div>
+      <button id="btnAuthSubmit" class="btn btn-primary btn-lg" style="width:100%;margin-top:10px;">解锁进入</button>
+      <div class="muted-text" style="margin-top:14px;font-size:11px;">历史回放，不代表未来，不构成投资建议</div>
+    </div>
+  </div>
+
   <!-- 顶部固定合规免责声明 -->
   <div class="disclaimer-bar">
     <span>⚠️ <strong>纯模拟复盘训练游戏</strong> · 历史回放，不代表未来，不构成投资建议 · 严禁接入真实交易、真实资金、充值提现与荐股</span>
@@ -25,6 +41,7 @@
         <button id="btnShowHistory" class="btn btn-secondary">🏆 我的历史战绩</button>
         <button id="btnRandomStock" class="btn btn-secondary">🎲 随机抽一只</button>
         <button id="btnRefreshIndex" class="btn btn-secondary">↻ 更新上证指数</button>
+        <button id="btnLockApp" class="btn btn-secondary" title="重新锁定密码页面">🔒 锁定</button>
       </div>
     </header>
 
@@ -300,6 +317,6 @@
   <!-- Toast 通知容器 -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="./js/app.js?v=1797414515"></script>
+  <script type="module" src="./js/app.js?v=1797415043"></script>
 </body>
 </html>

@@ -14,22 +14,24 @@ import {
   getVisibleDailyBars,
   getVisibleIndexBars,
   refreshSymbolOnline,
-} from './marketData.js?v=1797414515';
+} from './marketData.js?v=1797415043';
 import {
   bindCheckpointInteractive,
   buildCheckpointModalHtml,
   buildPreBriefingModalHtml,
   CampaignTracker,
   renderCampaignCards,
-} from './campaignMode.js?v=1797414515';
-import { PlaybackController } from './playback.js?v=1797414515';
-import { EventSystem } from './eventSystem.js?v=1797414515';
-import { SimTradingEngine } from './simTrading.js?v=1797414515';
-import { ChartViewController } from './chartView.js?v=1797414515';
-import { renderDayEndModalContent, renderFullSettlementModal } from './settlement.js?v=1797414515';
-import { closeModal, openModal, renderEventFeed, renderStockLobbyGrid, renderTradesMiniLog, showToast } from './ui.js?v=1797414515';
+} from './campaignMode.js?v=1797415043';
+import { PlaybackController } from './playback.js?v=1797415043';
+import { EventSystem } from './eventSystem.js?v=1797415043';
+import { SimTradingEngine } from './simTrading.js?v=1797415043';
+import { ChartViewController } from './chartView.js?v=1797415043';
+import { renderDayEndModalContent, renderFullSettlementModal } from './settlement.js?v=1797415043';
+import { closeModal, openModal, renderEventFeed, renderStockLobbyGrid, renderTradesMiniLog, showToast } from './ui.js?v=1797415043';
 
 const HISTORY_STORAGE_KEY = 'ashare_replay_history_v1';
+const AUTH_STORAGE_KEY = 'ashare_access_unlocked_v1';
+const PASS_SHA256 = '5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5'; // sha256("12345")
 
 const appState = {
   stocksList: [],
@@ -53,7 +55,71 @@ const appState = {
 
 const $ = (id) => document.getElementById(id);
 
+async function verifyPassword(inputVal) {
+  const val = String(inputVal || '').trim();
+  if (window.crypto && window.crypto.subtle) {
+    const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(val));
+    const hex = Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    return hex === PASS_SHA256;
+  }
+  // 兼容非 HTTPS 局域网环境
+  return val === String.fromCharCode(49, 50, 51, 52, 53);
+}
+
+function setupAuthGate() {
+  const overlay = $('authGateOverlay');
+  const input = $('authPasswordInput');
+  const errEl = $('authErrorMsg');
+  const rememberChk = $('authRememberChk');
+  const submitBtn = $('btnAuthSubmit');
+  if (!overlay) return;
+
+  const isUnlocked =
+    localStorage.getItem(AUTH_STORAGE_KEY) === '1' || sessionStorage.getItem(AUTH_STORAGE_KEY) === '1';
+  if (isUnlocked) {
+    overlay.classList.add('unlocked');
+  } else {
+    setTimeout(() => input?.focus(), 60);
+  }
+
+  const doUnlock = async () => {
+    const ok = await verifyPassword(input?.value || '');
+    if (ok) {
+      if (rememberChk?.checked) {
+        localStorage.setItem(AUTH_STORAGE_KEY, '1');
+      } else {
+        sessionStorage.setItem(AUTH_STORAGE_KEY, '1');
+      }
+      if (errEl) errEl.style.display = 'none';
+      if (input) input.value = '';
+      overlay.classList.add('unlocked');
+      showToast('密码验证通过，欢迎进入复盘训练场！', 'success', 2500);
+    } else {
+      if (errEl) {
+        errEl.textContent = '密码错误，请重新输入';
+        errEl.style.display = 'block';
+      }
+      input?.select();
+    }
+  };
+
+  submitBtn?.addEventListener('click', doUnlock);
+  input?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') doUnlock();
+  });
+
+  $('btnLockApp')?.addEventListener('click', () => {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    overlay.classList.remove('unlocked');
+    setTimeout(() => input?.focus(), 60);
+  });
+}
+
 async function init() {
+  setupAuthGate();
   bindStaticEvents();
   await loadLobby();
 }

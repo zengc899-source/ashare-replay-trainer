@@ -37,6 +37,68 @@ body {
 .text-flat { color: var(--muted) !important; }
 .muted-text { color: var(--muted); font-size: 12px; }
 
+/* 访问密码门禁 */
+.auth-gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(circle at top, #152238 0%, #0b0f14 70%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.auth-gate-overlay.unlocked {
+  display: none;
+}
+.auth-gate-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px 24px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+.auth-gate-icon {
+  font-size: 34px;
+  margin-bottom: 8px;
+}
+.auth-gate-card h2 {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+.auth-input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 15px;
+  text-align: center;
+  letter-spacing: 3px;
+}
+.auth-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+.auth-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.auth-error {
+  color: #f87171;
+  font-size: 12px;
+  margin-top: 8px;
+}
+
 /* 顶部固定免责声明 */
 .disclaimer-bar {
   position: sticky;
